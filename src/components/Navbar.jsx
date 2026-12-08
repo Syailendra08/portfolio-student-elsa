@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { FiSun, FiMoon } from "react-icons/fi";
+import { Menu, Moon, Sun, X } from "lucide-react";
 import "./Navbar.css";
 
 const navItems = [
@@ -33,14 +33,20 @@ export default function Navbar({ activePage, onNavigate, theme, onToggleTheme })
           aria-label="Toggle theme"
           title={theme === 'dark' ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
         >
-          {theme === 'dark' ? <FiSun size={17} /> : <FiMoon size={17} />}
+          {theme === 'dark'
+            ? <Sun size={17} strokeWidth={1.75} aria-hidden="true" />
+            : <Moon size={17} strokeWidth={1.75} aria-hidden="true" />}
         </button>
 
         <button
           className="hamburger"
           onClick={() => setMenuOpen(!menuOpen)}
+          aria-label={menuOpen ? "Close navigation menu" : "Open navigation menu"}
+          aria-expanded={menuOpen}
         >
-          ☰
+          {menuOpen
+            ? <X size={20} strokeWidth={1.75} aria-hidden="true" />
+            : <Menu size={20} strokeWidth={1.75} aria-hidden="true" />}
         </button>
       </div>
 

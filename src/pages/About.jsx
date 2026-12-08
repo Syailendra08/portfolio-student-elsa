@@ -1,4 +1,7 @@
+import { ChefHat, GraduationCap } from "lucide-react";
 import { profile } from "../data/cookingData";
+import { ContactIcon } from "../components/Icons";
+import Footer from "../components/Footer";
 import "./About.css";
 
 export default function About() {
@@ -16,10 +19,12 @@ export default function About() {
             <div className="about-avatar">
               {profile.avatar
                 ? <img src={profile.avatar} alt={profile.name} />
-                : "👩‍🍳"}
+                : <ChefHat size={64} strokeWidth={1.25} aria-hidden="true" />}
             </div>
             <div className="about-badge">
-              <div className="about-badge-emoji">🎓</div>
+              <div className="about-badge-icon">
+                <GraduationCap size={22} strokeWidth={1.75} aria-hidden="true" />
+              </div>
               <div className="about-badge-text">
                 <div className="about-badge-title">1st Year Student</div>
                 <div className="about-badge-sub">Culinary, SMK Baranangsiang</div>
@@ -35,15 +40,24 @@ export default function About() {
             <p>{profile.bioExtra}</p>
             <div className="about-info">
               <div className="about-info-item">
-                <span className="about-info-label">📍 Location</span>
+                <span className="about-info-label">
+                  <ContactIcon type="location" size={13} />
+                  <span>Location</span>
+                </span>
                 <span className="about-info-val">{profile.location}</span>
               </div>
               <div className="about-info-item">
-                <span className="about-info-label">📧 Email</span>
+                <span className="about-info-label">
+                  <ContactIcon type="email" size={13} />
+                  <span>Email</span>
+                </span>
                 <span className="about-info-val">{profile.email}</span>
               </div>
               <div className="about-info-item">
-                <span className="about-info-label">📸 Instagram</span>
+                <span className="about-info-label">
+                  <ContactIcon type="instagram" size={13} />
+                  <span>Instagram</span>
+                </span>
                 <span className="about-info-val">{profile.instagram}</span>
               </div>
             </div>
@@ -51,11 +65,7 @@ export default function About() {
         </div>
       </div>
 
-      <footer className="site-footer">
-        Developed with <span>♥</span> by <a href="https://portofolio-react-syailendra.vercel.app/" target="_blank" rel="noopener noreferrer">
-          Syailendra
-        </a> · All rights reserved © 2025
-      </footer>
+      <Footer />
     </div>
   );
 }

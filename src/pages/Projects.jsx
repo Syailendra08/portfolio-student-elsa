@@ -1,6 +1,9 @@
 import { useState, useEffect } from "react";
+import { Calendar } from "lucide-react";
 import { getProjects } from "../lib/supabase";
 import { cookingProjects as fallbackProjects } from "../data/cookingData";
+import { DishCategoryIcon } from "../components/Icons";
+import Footer from "../components/Footer";
 import "./Projects.css";
 
 const categories = ["All", "Pastry", "Hot Kitchen", "Cold Kitchen", "Drinks"];
@@ -13,7 +16,11 @@ function ProjectCard({ item }) {
       <div className="project-img">
         {item.image
           ? <img src={item.image} alt={item.title} loading="lazy" />
-          : <span style={{ position: "relative", zIndex: 1 }}>{item.emoji || "🍳"}</span>}
+          : (
+            <span style={{ position: "relative", zIndex: 1, display: "inline-flex" }}>
+              <DishCategoryIcon category={item.category} size={48} strokeWidth={1.35} />
+            </span>
+          )}
         <span className="project-cat-badge">{item.category}</span>
       </div>
       <div className="project-body">
@@ -22,7 +29,10 @@ function ProjectCard({ item }) {
         <div className="project-tags">
           {tagsList.map((t, idx) => <span className="tag" key={idx}>{t}</span>)}
         </div>
-        <div className="project-date">📅 {item.date}</div>
+        <div className="project-date">
+          <Calendar size={14} strokeWidth={1.75} aria-hidden="true" />
+          <span>{item.date}</span>
+        </div>
       </div>
     </div>
   );
@@ -83,21 +93,7 @@ export default function Projects({ onNavigate }) {
         </p>
       </div>
 
-      <footer className="site-footer">
-        Developed with <span>♥</span> by{" "}
-        <a href="https://portofolio-react-syailendra.vercel.app/" target="_blank" rel="noopener noreferrer">
-          Syailendra
-        </a>{" "}
-        · All rights reserved © 2025 ·{" "}
-        <a 
-          href="#admin" 
-          onClick={(e) => { e.preventDefault(); if (onNavigate) onNavigate("admin"); }} 
-          style={{ opacity: 0.5, fontSize: '0.75rem', textDecoration: 'none' }}
-          title="Admin Panel"
-        >
-          🔒 Admin
-        </a>
-      </footer>
+      <Footer showAdminLink onNavigate={onNavigate} />
     </div>
   );
 }

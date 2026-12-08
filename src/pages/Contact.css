@@ -21,8 +21,9 @@
 }
 .contact-item-icon {
   width: 42px; height: 42px; border-radius: 50%;
-  background: var(--rose-100); display: flex; align-items: center;
-  justify-content: center; font-size: 1.2rem; flex-shrink: 0;
+  background: var(--rose-100); color: var(--rose-500);
+  display: flex; align-items: center;
+  justify-content: center; flex-shrink: 0;
 }
 .contact-item-text { display: flex; flex-direction: column; gap: 2px; }
 .contact-item-label {
@@ -65,6 +66,7 @@
 .form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
 
 .send-btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
   width: 100%; padding: 16px;
   background: var(--rose-400); color: var(--white);
   border: none; border-radius: 99px;
@@ -77,6 +79,7 @@
 
 /* Toast */
 .toast {
+  display: inline-flex; align-items: center; gap: 8px;
   position: fixed; bottom: 32px; left: 50%;
   transform: translateX(-50%) translateY(20px);
   background: var(--bark); color: var(--white);

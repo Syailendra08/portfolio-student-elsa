@@ -1,12 +1,15 @@
   import { useState } from "react";
+  import { CheckCircle2, Send } from "lucide-react";
   import { profile } from "../data/cookingData";
+  import { ContactIcon } from "../components/Icons";
+  import Footer from "../components/Footer";
   import "./Contact.css";
 
   const contactItems = [
-    { icon: "📧", label: "Email", key: "email" },
-    { icon: "📸", label: "Instagram", key: "instagram" },
-    { icon: "📍", label: "Location", key: "location" },
-    { icon: "💼", label: "LinkedIn", key: "linkedin" },
+    { type: "email", label: "Email", key: "email" },
+    { type: "instagram", label: "Instagram", key: "instagram" },
+    { type: "location", label: "Location", key: "location" },
+    { type: "linkedin", label: "LinkedIn", key: "linkedin" },
   ];
 
   export default function Contact() {
@@ -91,7 +94,9 @@
               <div className="contact-items">
                 {contactItems.map((ci) => (
                   <div className="contact-item" key={ci.label}>
-                    <div className="contact-item-icon">{ci.icon}</div>
+                    <div className="contact-item-icon">
+                      <ContactIcon type={ci.type} size={18} />
+                    </div>
                     <div className="contact-item-text">
                       <span className="contact-item-label">{ci.label}</span>
                       <span className="contact-item-val">
@@ -105,7 +110,7 @@
 
             {/* RIGHT FORM */}
             <div className="contact-form">
-              <h3>Send me a message 🌸</h3>
+              <h3>Send me a message</h3>
 
               <div className="form-row">
                 <div className="form-group">
@@ -153,7 +158,7 @@
                   <option value="Internship">Internship</option>
                   <option value="Hiring For Work">Hiring For Work</option>
                   <option value="Recipe Question">Recipe Question</option>
-                  <option value="Just Saying Hi 👋">Just Saying Hi 👋</option>
+                  <option value="Just Saying Hi">Just Saying Hi</option>
                   <option value="Other">Other</option>
                 </select>
               </div>
@@ -164,7 +169,7 @@
                   name="message"
                   value={formData.message}
                   onChange={handleChange}
-                  placeholder="Tell me what's cooking... 🍳"
+                  placeholder="Tell me what's cooking..."
                 />
               </div>
 
@@ -173,29 +178,25 @@
                 onClick={handleSend}
                 disabled={loading}
               >
-                {loading ? "Sending..." : "Send Message ✦"}
+                {loading ? "Sending..." : (
+                  <>
+                    <span>Send Message</span>
+                    <Send size={16} strokeWidth={1.75} aria-hidden="true" />
+                  </>
+                )}
               </button>
             </div>
           </div>
         </div>
 
         {toast && (
-          <div className="toast">
-            Message sent! I'll get back to you soon 🌸
+          <div className="toast show">
+            <CheckCircle2 size={16} strokeWidth={1.75} aria-hidden="true" />
+            <span>Message sent! I'll get back to you soon</span>
           </div>
         )}
 
-        <footer className="site-footer">
-          Developed with <span>♥</span> by{" "}
-          <a
-            href="https://portofolio-react-syailendra.vercel.app/"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Syailendra
-          </a>
-          · All rights reserved © 2025
-        </footer>
+        <Footer />
       </div>
     );
   }

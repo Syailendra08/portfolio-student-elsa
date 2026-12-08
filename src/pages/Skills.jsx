@@ -1,9 +1,15 @@
-import { useEffect, useRef } from "react";
-import { skills, certificates } from "../data/cookingData";
+import { useEffect, useRef, useState } from "react";
+import { Maximize2, X } from "lucide-react";
+import { skills, certificates as fallbackCertificates } from "../data/cookingData";
+import { getCertificates } from "../lib/supabase";
+import { CertIcon, SkillIcon } from "../components/Icons";
+import Footer from "../components/Footer";
 import "./Skills.css";
 
 export default function Skills() {
   const barsRef = useRef([]);
+  const [certsList, setCertsList] = useState(fallbackCertificates);
+  const [selectedCert, setSelectedCert] = useState(null);
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -13,6 +19,25 @@ export default function Skills() {
     }, 80);
     return () => clearTimeout(timer);
   }, []);
+
+  useEffect(() => {
+    async function loadCerts() {
+      const data = await getCertificates();
+      if (data && data.length > 0) {
+        setCertsList(data);
+      }
+    }
+    loadCerts();
+  }, []);
+
+  useEffect(() => {
+    if (!selectedCert) return;
+    const onKeyDown = (e) => {
+      if (e.key === "Escape") setSelectedCert(null);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [selectedCert]);
 
   return (
     <div className="page-wrapper">
@@ -30,17 +55,8 @@ export default function Skills() {
               <div className="skill-top">
                 <div className="skill-name">
                   <span className="skill-icon">
-  {/* Cek apakah icon adalah sebuah URL */}
-  {s.icon.includes('http') ? (
-    <img 
-      src={s.icon} 
-      alt={s.name} 
-      style={{ width: '25px', verticalAlign: 'middle', marginRight: '5px' }} 
-    />
-  ) : (
-    s.icon // Jika bukan URL (emoji biasa), tampilkan langsung
-  )}
-</span>
+                    <SkillIcon icon={s.icon} name={s.name} />
+                  </span>
                   {s.name}
                 </div>
                 <div className="skill-pct">{s.level}%</div>
@@ -60,22 +76,80 @@ export default function Skills() {
           Certificates & Achievements
         </div>
         <div className="certs-grid">
-          {certificates.map((c) => (
-            <div className="cert-card" key={c.title}>
-              <div className="cert-icon">{c.icon}</div>
-              <div className="cert-title">{c.title}</div>
-              <div className="cert-issuer">{c.issuer}</div>
-              <span className="cert-year">{c.year}</span>
-            </div>
-          ))}
+          {certsList.map((c) => {
+            const hasImage = Boolean(c.image);
+            return (
+              <div
+                className={`cert-card ${hasImage ? "cert-card--clickable" : ""}`}
+                key={c.id || c.title}
+                onClick={hasImage ? () => setSelectedCert(c) : undefined}
+                onKeyDown={
+                  hasImage
+                    ? (e) => {
+                        if (e.key === "Enter" || e.key === " ") {
+                          e.preventDefault();
+                          setSelectedCert(c);
+                        }
+                      }
+                    : undefined
+                }
+                role={hasImage ? "button" : undefined}
+                tabIndex={hasImage ? 0 : undefined}
+                aria-label={hasImage ? `Lihat sertifikat ${c.title}` : undefined}
+              >
+                {hasImage ? (
+                  <div className="cert-thumb">
+                    <img src={c.image} alt={c.title} loading="lazy" />
+                    <span className="cert-zoom-badge" aria-hidden="true">
+                      <Maximize2 size={14} strokeWidth={1.75} />
+                    </span>
+                  </div>
+                ) : (
+                  <div className="cert-icon">
+                    <CertIcon icon={c.icon} />
+                  </div>
+                )}
+                <div className="cert-title">{c.title}</div>
+                <div className="cert-issuer">{c.issuer}</div>
+                <span className="cert-year">{c.year}</span>
+              </div>
+            );
+          })}
         </div>
       </div>
 
-      <footer className="site-footer">
-        Developed with <span>♥</span> by <a href="https://portofolio-react-syailendra.vercel.app/" target="_blank" rel="noopener noreferrer"> 
-    Syailendra
-  </a> · All rights reserved © 2025
-      </footer>
+      {selectedCert && (
+        <div
+          className="cert-modal-backdrop"
+          onClick={() => setSelectedCert(null)}
+          role="dialog"
+          aria-modal="true"
+          aria-label={selectedCert.title}
+        >
+          <div className="cert-modal" onClick={(e) => e.stopPropagation()}>
+            <button
+              type="button"
+              className="cert-modal-close"
+              onClick={() => setSelectedCert(null)}
+              aria-label="Tutup pratinjau sertifikat"
+            >
+              <X size={18} strokeWidth={1.75} aria-hidden="true" />
+            </button>
+            <div className="cert-modal-media">
+              <img src={selectedCert.image} alt={selectedCert.title} />
+            </div>
+            <div className="cert-modal-caption">
+              <div className="cert-modal-title">{selectedCert.title}</div>
+              <div className="cert-modal-meta">
+                {selectedCert.issuer}
+                {selectedCert.year ? ` · ${selectedCert.year}` : ""}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      <Footer />
     </div>
   );
 }

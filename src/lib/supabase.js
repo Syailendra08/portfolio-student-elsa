@@ -1,5 +1,8 @@
 import { createClient } from '@supabase/supabase-js';
-import { cookingProjects as fallbackProjects } from '../data/cookingData';
+import {
+  cookingProjects as fallbackProjects,
+  certificates as fallbackCertificates,
+} from '../data/cookingData';
 
 const supabaseUrl = 
   import.meta.env.VITE_SUPABASE_URL || 
@@ -59,28 +62,34 @@ export async function getProjects() {
 /**
  * Upload image to Supabase Storage bucket 'dishes'
  */
-export async function uploadDishImage(file) {
+async function uploadImageToBucket(file, folder = '') {
   if (!isSupabaseConfigured || !supabase) {
     throw new Error('Supabase URL & Anon Key belum diatur di file .env');
   }
 
   const fileExt = file.name.split('.').pop();
-  const fileName = `${Date.now()}_${Math.random().toString(36).substring(2)}.${fileExt}`;
-  const filePath = fileName;
+  const uniqueName = `${Date.now()}_${Math.random().toString(36).substring(2)}.${fileExt}`;
+  const filePath = folder ? `${folder}/${uniqueName}` : uniqueName;
 
   const { error: uploadError } = await supabase.storage
     .from('dishes')
     .upload(filePath, file, { cacheControl: '3600', upsert: true });
-
 
   if (uploadError) {
     console.error('Supabase Storage Error:', uploadError);
     throw new Error(`Upload gambar gagal: ${uploadError.message || 'Izin RLS Storage belum diatur atau bucket bermasalah.'}`);
   }
 
-
   const { data } = supabase.storage.from('dishes').getPublicUrl(filePath);
   return data.publicUrl;
+}
+
+export async function uploadDishImage(file) {
+  return uploadImageToBucket(file);
+}
+
+export async function uploadCertificateImage(file) {
+  return uploadImageToBucket(file, 'certificates');
 }
 
 /**
@@ -100,7 +109,7 @@ export async function addProject(projectData, imageFile) {
   const newRow = {
     title: projectData.title,
     category: projectData.category || 'Pastry',
-    emoji: projectData.emoji || '🍳',
+    emoji: projectData.emoji || '',
     description: projectData.description || '',
     tags: Array.isArray(projectData.tags) ? projectData.tags : (projectData.tags || '').split(',').map(t => t.trim()).filter(Boolean),
     date: projectData.date || new Date().toLocaleDateString('en-US', { month: 'long', year: 'numeric' }),
@@ -134,6 +143,85 @@ export async function deleteProject(id) {
 
   if (error) {
     throw new Error(`Gagal menghapus data: ${error.message}`);
+  }
+
+  return true;
+}
+
+/**
+ * Fetch certificates from Supabase table `certificates`.
+ * Falls back to local `cookingData.js` if Supabase is not configured, table does not exist, or is empty.
+ */
+export async function getCertificates() {
+  if (!isSupabaseConfigured || !supabase) {
+    return fallbackCertificates;
+  }
+
+  try {
+    const { data, error } = await supabase
+      .from('certificates')
+      .select('*')
+      .order('id', { ascending: false });
+
+    if (error || !data || data.length === 0) {
+      return fallbackCertificates;
+    }
+
+    return data;
+  } catch (err) {
+    console.warn('[Supabase] Error fetching certificates, using fallback data:', err);
+    return fallbackCertificates;
+  }
+}
+
+/**
+ * Insert a new certificate row to Supabase
+ */
+export async function addCertificate(certData, imageFile) {
+  if (!isSupabaseConfigured || !supabase) {
+    throw new Error('Supabase belum dikonfigurasi!');
+  }
+
+  let imageUrl = certData.image || '';
+  if (imageFile) {
+    imageUrl = await uploadCertificateImage(imageFile);
+  }
+
+  const newRow = {
+    title: certData.title,
+    issuer: certData.issuer || '',
+    year: certData.year || new Date().getFullYear().toString(),
+    icon: certData.icon || 'award',
+    image: imageUrl,
+  };
+
+  const { data, error } = await supabase
+    .from('certificates')
+    .insert([newRow])
+    .select();
+
+  if (error) {
+    throw new Error(`Gagal menyimpan sertifikat: ${error.message}`);
+  }
+
+  return data[0];
+}
+
+/**
+ * Delete a certificate from Supabase
+ */
+export async function deleteCertificate(id) {
+  if (!isSupabaseConfigured || !supabase) {
+    throw new Error('Supabase belum dikonfigurasi!');
+  }
+
+  const { error } = await supabase
+    .from('certificates')
+    .delete()
+    .eq('id', id);
+
+  if (error) {
+    throw new Error(`Gagal menghapus sertifikat: ${error.message}`);
   }
 
   return true;
