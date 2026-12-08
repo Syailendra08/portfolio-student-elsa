@@ -1,13 +1,83 @@
 import { useEffect, useState } from "react";
-import { ArrowLeft } from "lucide-react";
+import {
+  ArrowLeft,
+  Check,
+  ChevronDown,
+  ChevronUp,
+  Download,
+  Minus,
+  Plus,
+} from "lucide-react";
 import { getProjectById, getProjectStation } from "../lib/supabase";
 import { getCuisineMeta } from "../lib/cuisine";
+import { generateRecipeJobsheetPdf } from "../lib/jobsheetPdf";
 import { DishCategoryIcon } from "../components/Icons";
 import Footer from "../components/Footer";
 import "./ProjectDetail.css";
 
 function isPresent(value) {
   return value !== null && value !== undefined && String(value).trim() !== "";
+}
+
+function parseNumericToken(token) {
+  const trimmed = token.trim().replace(",", ".");
+  // Mixed fraction e.g. "1 1/2"
+  const mixedMatch = trimmed.match(/^(\d+)\s+(\d+)\/(\d+)$/);
+  if (mixedMatch) {
+    const whole = Number(mixedMatch[1]);
+    const num = Number(mixedMatch[2]);
+    const den = Number(mixedMatch[3]);
+    return den !== 0 ? whole + num / den : null;
+  }
+  // Simple fraction e.g. "1/2"
+  const fracMatch = trimmed.match(/^(\d+)\/(\d+)$/);
+  if (fracMatch) {
+    const num = Number(fracMatch[1]);
+    const den = Number(fracMatch[2]);
+    return den !== 0 ? num / den : null;
+  }
+  if (/^\d+(\.\d+)?$/.test(trimmed)) {
+    return Number(trimmed);
+  }
+  return null;
+}
+
+function formatCleanNumber(value) {
+  const rounded = Math.round(value * 100) / 100;
+  return Number.isInteger(rounded) ? String(rounded) : String(Number(rounded.toFixed(2)));
+}
+
+function scaleQuantity(rawQuantity, baseServings, currentServings) {
+  if (!isPresent(rawQuantity)) return "";
+  const str = String(rawQuantity).trim();
+  if (!baseServings || baseServings <= 0 || currentServings === baseServings) {
+    return str;
+  }
+
+  const ratio = currentServings / baseServings;
+
+  // Handle simple range like "2-3" or "2–3"
+  const rangeMatch = str.match(/^(.+?)\s*([-–])\s*(.+)$/);
+  if (rangeMatch) {
+    const left = parseNumericToken(rangeMatch[1]);
+    const right = parseNumericToken(rangeMatch[3]);
+    if (left !== null && right !== null) {
+      return `${formatCleanNumber(left * ratio)}${rangeMatch[2]}${formatCleanNumber(right * ratio)}`;
+    }
+  }
+
+  const parsed = parseNumericToken(str);
+  if (parsed !== null) {
+    return formatCleanNumber(parsed * ratio);
+  }
+
+  return str;
+}
+
+function normalizeEquipmentLabel(label) {
+  return String(label).replace(/\bsaptula\b/gi, (match) =>
+    match[0] === match[0].toUpperCase() ? "Spatula" : "spatula"
+  );
 }
 
 function getMetadataItems(item, station) {
@@ -94,6 +164,12 @@ export default function ProjectDetail({ projectId, onBack }) {
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState("");
   const [activeImage, setActiveImage] = useState("");
+  const [checkedIngredients, setCheckedIngredients] = useState({});
+  const [checkedSteps, setCheckedSteps] = useState({});
+  const [servings, setServings] = useState(1);
+  const [showAllEquipment, setShowAllEquipment] = useState(false);
+  const [downloadingPdf, setDownloadingPdf] = useState(false);
+  const [downloadError, setDownloadError] = useState("");
 
   useEffect(() => {
     let active = true;
@@ -106,6 +182,10 @@ export default function ProjectDetail({ projectId, onBack }) {
 
       setLoading(true);
       setErrorMsg("");
+      setCheckedIngredients({});
+      setCheckedSteps({});
+      setShowAllEquipment(false);
+      setDownloadError("");
       try {
         const data = await getProjectById(projectId);
         if (!active) return;
@@ -118,6 +198,8 @@ export default function ProjectDetail({ projectId, onBack }) {
             ? data.gallery_images.filter(Boolean)
             : [];
           setActiveImage(data.image || gallery[0] || "");
+          const initialServings = Number(data.servings);
+          setServings(initialServings > 0 ? initialServings : 1);
         }
       } catch (err) {
         if (active) {
@@ -176,32 +258,98 @@ export default function ProjectDetail({ projectId, onBack }) {
   const metaItems = getMetadataItems(project, station);
   const categoryAttrs = getCategoryAttributes(project, station);
   const cuisineMeta = getCuisineMeta(project.cuisine);
+
   const ingredients = Array.isArray(project.ingredients)
     ? project.ingredients.filter((ing) =>
         typeof ing === "string" ? Boolean(ing.trim()) : Boolean(ing?.name?.trim())
       )
     : [];
+
   const equipment = Array.isArray(project.equipment)
-    ? project.equipment.filter((eq) => isPresent(eq))
+    ? project.equipment.filter((eq) => isPresent(eq)).map(normalizeEquipmentLabel)
     : [];
+
   const tips = Array.isArray(project.tips)
     ? project.tips.filter((tip) => isPresent(tip))
     : isPresent(project.tips)
       ? [project.tips]
       : [];
 
+  const baseServings = Number(project.servings) > 0 ? Number(project.servings) : 1;
+  const preparedCount = ingredients.reduce(
+    (count, _, idx) => (checkedIngredients[idx] ? count + 1 : count),
+    0
+  );
+  const progressPct =
+    ingredients.length > 0 ? Math.round((preparedCount / ingredients.length) * 100) : 0;
+
+  const completedStepsCount = tips.reduce(
+    (count, _, idx) => (checkedSteps[idx] ? count + 1 : count),
+    0
+  );
+
+  const hasMoreEquipment = equipment.length > 8;
+  const visibleEquipment =
+    hasMoreEquipment && !showAllEquipment ? equipment.slice(0, 8) : equipment;
+
   const hasSidebar = ingredients.length > 0 || equipment.length > 0;
+
+  function toggleIngredient(idx) {
+    setCheckedIngredients((prev) => ({
+      ...prev,
+      [idx]: !prev[idx],
+    }));
+  }
+
+  function toggleStep(idx) {
+    setCheckedSteps((prev) => ({
+      ...prev,
+      [idx]: !prev[idx],
+    }));
+  }
+
+  async function handleDownloadJobsheet() {
+    setDownloadingPdf(true);
+    setDownloadError("");
+    try {
+      const freshProject = await getProjectById(projectId);
+      if (!freshProject) {
+        throw new Error("Data resep tidak ditemukan.");
+      }
+      generateRecipeJobsheetPdf(freshProject);
+    } catch (err) {
+      setDownloadError(err.message || "Gagal mengunduh PDF Jobsheet.");
+    } finally {
+      setDownloadingPdf(false);
+    }
+  }
 
   return (
     <div className="page-wrapper editorial-detail-wrapper">
       <article className="container editorial-container">
-        {/* TOP BREADCRUMB */}
+        {/* TOP BREADCRUMB & DOWNLOAD ACTION */}
         <nav className="editorial-breadcrumb" aria-label="Breadcrumb">
           <button type="button" className="editorial-back-btn" onClick={onBack}>
             <ArrowLeft size={15} strokeWidth={1.6} aria-hidden="true" />
             <span>Back to My Cooking</span>
           </button>
+
+          <button
+            type="button"
+            className="editorial-jobsheet-btn"
+            onClick={handleDownloadJobsheet}
+            disabled={downloadingPdf}
+          >
+            <Download size={14} strokeWidth={1.75} aria-hidden="true" />
+            <span>{downloadingPdf ? "Menyiapkan PDF..." : "Download Jobsheet"}</span>
+          </button>
         </nav>
+
+        {downloadError && (
+          <p className="editorial-download-error" role="alert">
+            {downloadError}
+          </p>
+        )}
 
         {/* EDITORIAL HEADER + ORIGIN STAMP */}
         <header className="editorial-header-row">
@@ -322,18 +470,33 @@ export default function ProjectDetail({ projectId, onBack }) {
             {/* COOKING NOTES & INSTRUCTIONS */}
             {tips.length > 0 && (
               <section className="editorial-notes-section" aria-labelledby="notes-heading">
-                <h2 id="notes-heading" className="editorial-section-heading">
-                  Method &amp; Kitchen Notes
-                </h2>
+                <div className="editorial-notes-header">
+                  <h2 id="notes-heading" className="editorial-section-heading">
+                    Method &amp; Kitchen Notes
+                  </h2>
+                  <span className="editorial-notes-progress">
+                    {completedStepsCount}/{tips.length} completed
+                  </span>
+                </div>
                 <ol className="editorial-notes-list">
-                  {tips.map((tip, idx) => (
-                    <li key={idx} className="editorial-note-item">
-                      <span className="editorial-note-num">
-                        {String(idx + 1).padStart(2, "0")}
-                      </span>
-                      <p className="editorial-note-text">{tip}</p>
-                    </li>
-                  ))}
+                  {tips.map((tip, idx) => {
+                    const isDone = Boolean(checkedSteps[idx]);
+                    return (
+                      <li key={idx} className="editorial-note-li">
+                        <button
+                          type="button"
+                          className={`editorial-note-item ${isDone ? "is-done" : ""}`}
+                          onClick={() => toggleStep(idx)}
+                          aria-pressed={isDone}
+                        >
+                          <span className="editorial-note-num">
+                            {String(idx + 1).padStart(2, "0")}
+                          </span>
+                          <span className="editorial-note-text">{tip}</span>
+                        </button>
+                      </li>
+                    );
+                  })}
                 </ol>
               </section>
             )}
@@ -346,25 +509,86 @@ export default function ProjectDetail({ projectId, onBack }) {
                 {ingredients.length > 0 && (
                   <section className="editorial-panel-block" aria-labelledby="ingredients-heading">
                     <div className="editorial-panel-header">
-                      <h2 id="ingredients-heading" className="editorial-panel-title">
-                        Ingredients
-                      </h2>
-                      <span className="editorial-panel-count">{ingredients.length} items</span>
+                      <div>
+                        <h2 id="ingredients-heading" className="editorial-panel-title">
+                          Ingredients
+                        </h2>
+                        <span className="editorial-progress-label">
+                          {preparedCount}/{ingredients.length} prepared
+                        </span>
+                      </div>
+
+                      <div className="editorial-servings-control" aria-label="Adjust servings">
+                        <button
+                          type="button"
+                          className="editorial-servings-btn"
+                          onClick={() => setServings((prev) => Math.max(1, prev - 1))}
+                          disabled={servings <= 1}
+                          aria-label="Decrease servings"
+                        >
+                          <Minus size={13} strokeWidth={1.75} aria-hidden="true" />
+                        </button>
+                        <span className="editorial-servings-val">
+                          {servings} {servings === 1 ? "serving" : "servings"}
+                        </span>
+                        <button
+                          type="button"
+                          className="editorial-servings-btn"
+                          onClick={() => setServings((prev) => prev + 1)}
+                          aria-label="Increase servings"
+                        >
+                          <Plus size={13} strokeWidth={1.75} aria-hidden="true" />
+                        </button>
+                      </div>
+                    </div>
+
+                    <div
+                      className="editorial-progress-track"
+                      role="progressbar"
+                      aria-valuenow={progressPct}
+                      aria-valuemin={0}
+                      aria-valuemax={100}
+                      aria-label="Ingredient preparation progress"
+                    >
+                      <div
+                        className="editorial-progress-fill"
+                        style={{ width: `${progressPct}%` }}
+                      />
                     </div>
 
                     <ul className="editorial-ingredients-list">
                       {ingredients.map((ing, idx) => {
                         const name = typeof ing === "string" ? ing : ing.name;
-                        const qty = typeof ing === "string" ? "" : ing.quantity;
+                        const rawQty = typeof ing === "string" ? "" : ing.quantity;
                         const unit = typeof ing === "string" ? "" : ing.unit;
-                        const measure = [qty, unit].filter((v) => isPresent(v)).join(" ");
+                        const scaledQty = scaleQuantity(rawQty, baseServings, servings);
+                        const measure = [scaledQty, unit].filter((v) => isPresent(v)).join(" ");
+                        const isChecked = Boolean(checkedIngredients[idx]);
 
                         return (
-                          <li key={idx} className="editorial-ingredient-row">
-                            <span className="editorial-ingredient-name">{name}</span>
-                            {measure && (
-                              <span className="editorial-ingredient-measure">{measure}</span>
-                            )}
+                          <li key={idx} className="editorial-ingredient-item">
+                            <label
+                              className={`editorial-ingredient-row ${
+                                isChecked ? "is-checked" : ""
+                              }`}
+                            >
+                              <span className="editorial-ingredient-left">
+                                <input
+                                  type="checkbox"
+                                  className="editorial-checkbox-input"
+                                  checked={isChecked}
+                                  onChange={() => toggleIngredient(idx)}
+                                />
+                                <span className="editorial-checkbox-box" aria-hidden="true">
+                                  <Check size={12} strokeWidth={2.4} />
+                                </span>
+                                <span className="editorial-ingredient-name">{name}</span>
+                              </span>
+
+                              {measure && (
+                                <span className="editorial-ingredient-measure">{measure}</span>
+                              )}
+                            </label>
                           </li>
                         );
                       })}
@@ -374,19 +598,40 @@ export default function ProjectDetail({ projectId, onBack }) {
 
                 {equipment.length > 0 && (
                   <section className="editorial-panel-block" aria-labelledby="equipment-heading">
-                    <div className="editorial-panel-header">
+                    <div className="editorial-panel-header editorial-panel-header--compact">
                       <h2 id="equipment-heading" className="editorial-panel-title">
                         Equipment
                       </h2>
+                      <span className="editorial-panel-count">{equipment.length} tools</span>
                     </div>
 
-                    <ul className="editorial-equipment-list">
-                      {equipment.map((eq, idx) => (
-                        <li key={idx} className="editorial-equipment-row">
-                          {eq}
+                    <ul className="editorial-equipment-grid">
+                      {visibleEquipment.map((eq, idx) => (
+                        <li key={idx} className="editorial-equipment-chip">
+                          <span className="editorial-equipment-name">{eq}</span>
                         </li>
                       ))}
                     </ul>
+
+                    {hasMoreEquipment && (
+                      <button
+                        type="button"
+                        className="editorial-show-more-btn"
+                        onClick={() => setShowAllEquipment((prev) => !prev)}
+                      >
+                        {showAllEquipment ? (
+                          <>
+                            <span>Show Less</span>
+                            <ChevronUp size={14} strokeWidth={1.75} aria-hidden="true" />
+                          </>
+                        ) : (
+                          <>
+                            <span>Show All ({equipment.length})</span>
+                            <ChevronDown size={14} strokeWidth={1.75} aria-hidden="true" />
+                          </>
+                        )}
+                      </button>
+                    )}
                   </section>
                 )}
               </div>
