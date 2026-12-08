@@ -1,96 +1,242 @@
 import { useState, useEffect } from 'react';
-import { 
-  isSupabaseConfigured, 
-  loginAdmin, 
-  logoutAdmin, 
-  getAdminUser, 
-  getProjects, 
-  addProject, 
+import {
+  isSupabaseConfigured,
+  loginAdmin,
+  logoutAdmin,
+  getAdminUser,
+  getProjects,
+  addProject,
+  updateProject,
   deleteProject,
   getCertificates,
   addCertificate,
   deleteCertificate,
+  getProjectStation,
+  COOKING_CATEGORIES,
 } from '../lib/supabase';
 import {
   AlertCircle,
+  ArrowLeft,
   Award,
   CheckCircle2,
   CloudUpload,
+  Croissant,
+  CupSoda,
+  Flame,
   Lock,
   LogOut,
+  Pencil,
   Plus,
   RefreshCw,
+  Salad,
   Trash2,
   UtensilsCrossed,
+  X,
 } from 'lucide-react';
 import { CertIcon, DishCategoryIcon } from '../components/Icons';
+import './Admin.css';
 
-function ImageUploadField({ label, file, preview, onChange, promptText }) {
+const CATEGORY_OPTIONS = [
+  {
+    id: 'Pastry',
+    title: 'Pastry',
+    description: 'Laminated doughs, tarts, cakes, cookies, and plated patisserie creations.',
+    icon: Croissant,
+  },
+  {
+    id: 'Hot Kitchen',
+    title: 'Hot Kitchen',
+    description: 'Savory mains, stir-fries, braises, sauces, and high-heat station plates.',
+    icon: Flame,
+  },
+  {
+    id: 'Cold Kitchen',
+    title: 'Cold Kitchen',
+    description: 'Garde manger salads, cold appetizers, dressings, and chilled dishes.',
+    icon: Salad,
+  },
+  {
+    id: 'Drinks',
+    title: 'Drinks',
+    description: 'Espresso craft, botanical mocktails, infusions, and signature beverages.',
+    icon: CupSoda,
+  },
+];
+
+function createEmptyIngredient() {
+  return { name: '', quantity: '', unit: '' };
+}
+
+function createInitialFormState(station = 'Pastry') {
+  return {
+    type: station,
+    title: '',
+    category: '',
+    description: '',
+    tags: '',
+    date: '',
+    cuisine: '',
+    minutes: '',
+    prep_time: '',
+    cook_time: '',
+    difficulty: '',
+    servings: '',
+    image: '',
+    gallery_images: [],
+    ingredients: [createEmptyIngredient()],
+    equipment: [''],
+    tips: [''],
+    // Pastry
+    baking_temperature: '',
+    pastry_type: '',
+    texture: '',
+    // Hot Kitchen
+    cooking_method: '',
+    spice_level: '',
+    // Cold Kitchen
+    preparation_method: '',
+    // Drinks
+    drink_type: '',
+    // Shared Cold Kitchen & Drinks
+    serving_temperature: '',
+  };
+}
+
+function formStateFromProject(item) {
+  const station = getProjectStation(item);
+  const rawCategory = item.category && item.category !== station ? item.category : '';
+
+  const ingredients =
+    Array.isArray(item.ingredients) && item.ingredients.length > 0
+      ? item.ingredients.map((ing) =>
+          typeof ing === 'string'
+            ? { name: ing, quantity: '', unit: '' }
+            : {
+                name: ing?.name || '',
+                quantity: ing?.quantity ?? '',
+                unit: ing?.unit || '',
+              }
+        )
+      : [createEmptyIngredient()];
+
+  const equipment =
+    Array.isArray(item.equipment) && item.equipment.length > 0 ? [...item.equipment] : [''];
+  const tips =
+    Array.isArray(item.tips) && item.tips.length > 0 ? [...item.tips] : [''];
+
+  return {
+    type: station,
+    title: item.title || '',
+    category: rawCategory,
+    description: item.description || '',
+    tags: Array.isArray(item.tags) ? item.tags.join(', ') : '',
+    date: item.date || '',
+    cuisine: item.cuisine || '',
+    minutes: item.minutes ?? '',
+    prep_time: item.prep_time ?? '',
+    cook_time: item.cook_time ?? '',
+    difficulty: item.difficulty || '',
+    servings: item.servings ?? '',
+    image: item.image || '',
+    gallery_images: Array.isArray(item.gallery_images) ? [...item.gallery_images] : [],
+    ingredients,
+    equipment,
+    tips,
+    baking_temperature: station === 'Pastry' ? item.baking_temperature ?? '' : '',
+    pastry_type: station === 'Pastry' ? item.pastry_type || '' : '',
+    texture: station === 'Pastry' ? item.texture || '' : '',
+    cooking_method: station === 'Hot Kitchen' ? item.cooking_method || '' : '',
+    spice_level: station === 'Hot Kitchen' ? item.spice_level || '' : '',
+    preparation_method:
+      station === 'Cold Kitchen' ? item.preparation_method || '' : '',
+    drink_type: station === 'Drinks' ? item.drink_type || '' : '',
+    serving_temperature:
+      station === 'Cold Kitchen' || station === 'Drinks'
+        ? item.serving_temperature || ''
+        : '',
+  };
+}
+
+function clearCategorySpecificFields(prevState, nextStation) {
+  return {
+    ...prevState,
+    type: nextStation,
+    baking_temperature: nextStation === 'Pastry' ? prevState.baking_temperature : '',
+    pastry_type: nextStation === 'Pastry' ? prevState.pastry_type : '',
+    texture: nextStation === 'Pastry' ? prevState.texture : '',
+    cooking_method: nextStation === 'Hot Kitchen' ? prevState.cooking_method : '',
+    spice_level: nextStation === 'Hot Kitchen' ? prevState.spice_level : '',
+    preparation_method:
+      nextStation === 'Cold Kitchen' ? prevState.preparation_method : '',
+    drink_type: nextStation === 'Drinks' ? prevState.drink_type : '',
+    serving_temperature:
+      nextStation === 'Cold Kitchen' || nextStation === 'Drinks'
+        ? prevState.serving_temperature
+        : '',
+  };
+}
+
+function ImageUploadField({ label, file, preview, onChange, onClear, promptText }) {
   return (
-    <div style={{ gridColumn: 'span 2' }}>
-      <label style={labelStyle}>{label}</label>
-      <div style={{
-        border: '2px dashed var(--rose-200)', borderRadius: '12px',
-        padding: '20px', textAlign: 'center', background: 'var(--blush)',
-        cursor: 'pointer', position: 'relative'
-      }}>
-        <input 
-          type="file" 
-          accept="image/*" 
-          onChange={onChange}
-          style={{ position: 'absolute', inset: 0, opacity: 0, cursor: 'pointer', width: '100%', height: '100%' }}
-        />
-        <CloudUpload size={32} strokeWidth={1.5} color="var(--rose-400)" aria-hidden="true" />
-        <p style={{ fontSize: '0.85rem', color: 'var(--mocha)', marginTop: '6px' }}>
+    <div>
+      <label className="admin-label">{label}</label>
+      <div className="admin-dropzone">
+        <input type="file" accept="image/*" onChange={onChange} />
+        <CloudUpload size={28} strokeWidth={1.5} color="var(--rose-400)" aria-hidden="true" />
+        <p style={{ fontSize: '0.84rem', color: 'var(--mocha)', marginTop: '6px' }}>
           {file ? file.name : promptText}
         </p>
       </div>
 
       {preview && (
-        <div style={{ marginTop: '12px', textAlign: 'center' }}>
-          <img 
-            src={preview} 
-            alt="Preview" 
-            style={{ maxHeight: '160px', borderRadius: '10px', border: '2px solid var(--rose-200)' }} 
-          />
+        <div className="admin-preview-wrap">
+          <img src={preview} alt="Preview" className="admin-preview-img" />
+          {onClear && (
+            <button
+              type="button"
+              className="admin-preview-remove"
+              onClick={onClear}
+              aria-label="Hapus gambar"
+              title="Hapus gambar"
+            >
+              <X size={14} strokeWidth={2} aria-hidden="true" />
+            </button>
+          )}
         </div>
       )}
     </div>
   );
 }
 
-export default function Admin({ onNavigate }) {
+export default function Admin() {
   const [user, setUser] = useState(null);
   const [loadingAuth, setLoadingAuth] = useState(true);
   const [activeTab, setActiveTab] = useState('dishes');
 
-  // Form Login
+  // Login state
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [loginError, setLoginError] = useState('');
   const [submittingLogin, setSubmittingLogin] = useState(false);
 
-  // Data Projects & Loading
+  // Dish list & mode ('list' | 'choose-category' | 'form')
   const [projects, setProjects] = useState([]);
   const [loadingData, setLoadingData] = useState(false);
-
-  // Data Certificates & Loading
-  const [certs, setCerts] = useState([]);
-  const [loadingCerts, setLoadingCerts] = useState(false);
-
-  // Form Tambah Masakan
-  const [title, setTitle] = useState('');
-  const [category, setCategory] = useState('Pastry');
-  const [description, setDescription] = useState('');
-  const [tags, setTags] = useState('');
-  const [date, setDate] = useState('');
-  const [imageFile, setImageFile] = useState(null);
-  const [imagePreview, setImagePreview] = useState('');
+  const [listError, setListError] = useState('');
+  const [dishMode, setDishMode] = useState('list');
+  const [editingId, setEditingId] = useState(null);
+  const [formState, setFormState] = useState(() => createInitialFormState('Pastry'));
+  const [mainImageFile, setMainImageFile] = useState(null);
+  const [mainImagePreview, setMainImagePreview] = useState('');
+  const [newGalleryFiles, setNewGalleryFiles] = useState([]); // Array<{ file, preview }>
   const [formError, setFormError] = useState('');
   const [formSuccess, setFormSuccess] = useState('');
+  const [schemaNotice, setSchemaNotice] = useState('');
   const [submittingForm, setSubmittingForm] = useState(false);
 
-  // Form Tambah Sertifikat
+  // Certificates state
+  const [certs, setCerts] = useState([]);
+  const [loadingCerts, setLoadingCerts] = useState(false);
   const [certTitle, setCertTitle] = useState('');
   const [certIssuer, setCertIssuer] = useState('');
   const [certYear, setCertYear] = useState('');
@@ -118,9 +264,15 @@ export default function Admin({ onNavigate }) {
 
   async function loadProjects() {
     setLoadingData(true);
-    const list = await getProjects();
-    setProjects(list);
-    setLoadingData(false);
+    setListError('');
+    try {
+      const list = await getProjects();
+      setProjects(list);
+    } catch (err) {
+      setListError(err.message || 'Gagal memuat daftar masakan.');
+    } finally {
+      setLoadingData(false);
+    }
   }
 
   async function loadCertificates() {
@@ -152,59 +304,235 @@ export default function Admin({ onNavigate }) {
     setUser(null);
   }
 
-  function handleFileChange(e) {
-    const file = e.target.files[0];
-    if (file) {
-      setImageFile(file);
-      setImagePreview(URL.createObjectURL(file));
-    }
+  function startCreateFlow() {
+    setFormError('');
+    setFormSuccess('');
+    setSchemaNotice('');
+    setEditingId(null);
+    setMainImageFile(null);
+    setMainImagePreview('');
+    setNewGalleryFiles([]);
+    setDishMode('choose-category');
   }
 
-  function handleCertFileChange(e) {
-    const file = e.target.files[0];
-    if (file) {
-      setCertFile(file);
-      setCertPreview(URL.createObjectURL(file));
-    }
+  function selectCategoryForCreate(station) {
+    setFormState(createInitialFormState(station));
+    setFormError('');
+    setDishMode('form');
   }
 
-  async function handleAddProject(e) {
+  function startEditFlow(item) {
+    setFormError('');
+    setFormSuccess('');
+    setSchemaNotice('');
+    setEditingId(item.id);
+    setFormState(formStateFromProject(item));
+    setMainImageFile(null);
+    setMainImagePreview(item.image || '');
+    setNewGalleryFiles([]);
+    setDishMode('form');
+  }
+
+  function cancelDishForm() {
+    setDishMode('list');
+    setEditingId(null);
+    setFormError('');
+    setMainImageFile(null);
+    setMainImagePreview('');
+    setNewGalleryFiles([]);
+  }
+
+  function updateField(name, value) {
+    setFormState((prev) => ({ ...prev, [name]: value }));
+  }
+
+  function handleStationChange(nextStation) {
+    if (nextStation === formState.type) return;
+    setFormState((prev) => clearCategorySpecificFields(prev, nextStation));
+  }
+
+  function handleMainImageChange(e) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setMainImageFile(file);
+    setMainImagePreview(URL.createObjectURL(file));
+  }
+
+  function handleClearMainImage() {
+    setMainImageFile(null);
+    setMainImagePreview('');
+    updateField('image', '');
+  }
+
+  function handleGalleryFilesChange(e) {
+    const files = Array.from(e.target.files || []);
+    if (files.length === 0) return;
+    const entries = files.map((file) => ({
+      file,
+      preview: URL.createObjectURL(file),
+    }));
+    setNewGalleryFiles((prev) => [...prev, ...entries]);
+    e.target.value = '';
+  }
+
+  function removeExistingGalleryImage(index) {
+    setFormState((prev) => ({
+      ...prev,
+      gallery_images: prev.gallery_images.filter((_, idx) => idx !== index),
+    }));
+  }
+
+  function removePendingGalleryFile(index) {
+    setNewGalleryFiles((prev) => prev.filter((_, idx) => idx !== index));
+  }
+
+  // Dynamic Ingredients handlers
+  function updateIngredient(index, key, value) {
+    setFormState((prev) => {
+      const updated = prev.ingredients.map((row, idx) =>
+        idx === index ? { ...row, [key]: value } : row
+      );
+      return { ...prev, ingredients: updated };
+    });
+  }
+
+  function addIngredientRow() {
+    setFormState((prev) => ({
+      ...prev,
+      ingredients: [...prev.ingredients, createEmptyIngredient()],
+    }));
+  }
+
+  function removeIngredientRow(index) {
+    setFormState((prev) => {
+      const filtered = prev.ingredients.filter((_, idx) => idx !== index);
+      return {
+        ...prev,
+        ingredients: filtered.length > 0 ? filtered : [createEmptyIngredient()],
+      };
+    });
+  }
+
+  // Dynamic String List handlers (Equipment & Tips)
+  function updateListItem(field, index, value) {
+    setFormState((prev) => ({
+      ...prev,
+      [field]: prev[field].map((item, idx) => (idx === index ? value : item)),
+    }));
+  }
+
+  function addListItem(field) {
+    setFormState((prev) => ({
+      ...prev,
+      [field]: [...prev[field], ''],
+    }));
+  }
+
+  function removeListItem(field, index) {
+    setFormState((prev) => {
+      const filtered = prev[field].filter((_, idx) => idx !== index);
+      return {
+        ...prev,
+        [field]: filtered.length > 0 ? filtered : [''],
+      };
+    });
+  }
+
+  function validateDishForm() {
+    if (!formState.title.trim()) {
+      return 'Judul masakan wajib diisi.';
+    }
+
+    const numericFields = [
+      { key: 'minutes', label: 'Total Minutes', min: 0 },
+      { key: 'prep_time', label: 'Preparation Time', min: 0 },
+      { key: 'cook_time', label: 'Cooking / Baking Time', min: 0 },
+      { key: 'servings', label: 'Servings', min: 1 },
+      { key: 'baking_temperature', label: 'Baking Temperature', min: 0 },
+    ];
+
+    for (const nf of numericFields) {
+      const raw = formState[nf.key];
+      if (raw !== '' && raw !== null && raw !== undefined) {
+        const parsed = Number(raw);
+        if (!Number.isInteger(parsed) || parsed < nf.min) {
+          return `${nf.label} harus berupa angka bulat minimal ${nf.min}.`;
+        }
+      }
+    }
+
+    for (const row of formState.ingredients) {
+      const hasQtyOrUnit = Boolean(String(row.quantity || '').trim() || String(row.unit || '').trim());
+      if (hasQtyOrUnit && !String(row.name || '').trim()) {
+        return 'Nama bahan pada daftar Ingredients tidak boleh kosong jika quantity/unit diisi.';
+      }
+    }
+
+    return '';
+  }
+
+  async function handleSaveProject(e) {
     e.preventDefault();
     setFormError('');
     setFormSuccess('');
+    setSchemaNotice('');
 
-    if (!title.trim()) {
-      setFormError('Judul masakan wajib diisi!');
+    const validationError = validateDishForm();
+    if (validationError) {
+      setFormError(validationError);
       return;
     }
 
     setSubmittingForm(true);
 
     try {
-      const payload = {
-        title: title.trim(),
-        category,
-        emoji: '',
-        description: description.trim(),
-        tags: tags.split(',').map(t => t.trim()).filter(Boolean),
-        date: date.trim() || new Date().toLocaleDateString('en-US', { month: 'long', year: 'numeric' })
-      };
+      const filesToUpload = newGalleryFiles.map((entry) => entry.file);
+      const result = editingId
+        ? await updateProject(editingId, formState, mainImageFile, filesToUpload)
+        : await addProject(formState, mainImageFile, filesToUpload);
 
-      await addProject(payload, imageFile);
+      if (result?.missingMigrationColumns) {
+        setSchemaNotice(
+          'Data utama tersimpan, tetapi kolom Cold Kitchen / Drinks (preparation_method, serving_temperature, drink_type) belum ada di Supabase. Jalankan file SQL migration di supabase/migrations/add_cold_drinks_columns.sql.'
+        );
+      }
 
-      setFormSuccess(`Berhasil menambahkan "${title}"!`);
-      setTitle('');
-      setDescription('');
-      setTags('');
-      setDate('');
-      setImageFile(null);
-      setImagePreview('');
-
-      loadProjects();
+      setFormSuccess(
+        editingId
+          ? `Berhasil memperbarui "${formState.title.trim()}".`
+          : `Berhasil menambahkan "${formState.title.trim()}".`
+      );
+      setDishMode('list');
+      setEditingId(null);
+      setMainImageFile(null);
+      setMainImagePreview('');
+      setNewGalleryFiles([]);
+      await loadProjects();
     } catch (err) {
-      setFormError(err.message || 'Gagal menyimpan masakan.');
+      setFormError(err.message || 'Gagal menyimpan project masakan.');
     } finally {
       setSubmittingForm(false);
+    }
+  }
+
+  async function handleDelete(id, itemTitle) {
+    if (!window.confirm(`Yakin ingin menghapus "${itemTitle}"?`)) return;
+
+    try {
+      await deleteProject(id);
+      setFormSuccess(`"${itemTitle}" berhasil dihapus.`);
+      loadProjects();
+    } catch (err) {
+      alert(`Gagal menghapus: ${err.message}`);
+    }
+  }
+
+  // Certificate Handlers
+  function handleCertFileChange(e) {
+    const file = e.target.files?.[0];
+    if (file) {
+      setCertFile(file);
+      setCertPreview(URL.createObjectURL(file));
     }
   }
 
@@ -245,17 +573,6 @@ export default function Admin({ onNavigate }) {
     }
   }
 
-  async function handleDelete(id, itemTitle) {
-    if (!window.confirm(`Yakin ingin menghapus "${itemTitle}"?`)) return;
-
-    try {
-      await deleteProject(id);
-      loadProjects();
-    } catch (err) {
-      alert(`Gagal menghapus: ${err.message}`);
-    }
-  }
-
   async function handleDeleteCert(id, itemTitle) {
     if (!window.confirm(`Yakin ingin menghapus sertifikat "${itemTitle}"?`)) return;
 
@@ -277,49 +594,31 @@ export default function Admin({ onNavigate }) {
 
   return (
     <div className="page-wrapper">
-      <div className="container" style={{ paddingTop: '40px', paddingBottom: '80px', maxWidth: '1000px' }}>
-        
-        {/* Banner Supabase Config Alert jika env belum diatur */}
+      <div className="container admin-page">
         {!isSupabaseConfigured && (
-          <div style={{
-            background: 'linear-gradient(135deg, #fff3cd 0%, #ffeeba 100%)',
-            border: '1px solid #ffe8a1',
-            borderRadius: '16px',
-            padding: '24px',
-            marginBottom: '32px',
-            color: '#856404'
-          }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '12px', fontWeight: 'bold', fontSize: '1.1rem', marginBottom: '8px' }}>
-              <AlertCircle size={22} strokeWidth={1.75} color="#856404" aria-hidden="true" />
+          <div className="admin-banner">
+            <div className="admin-banner-header">
+              <AlertCircle size={20} strokeWidth={1.75} aria-hidden="true" />
               <span>Supabase Belum Dikonfigurasi di .env</span>
             </div>
-            <p style={{ fontSize: '0.9rem', lineHeight: '1.6', marginBottom: '12px' }}>
-              Halaman ini memerlukan <strong>VITE_SUPABASE_URL</strong> dan <strong>VITE_SUPABASE_ANON_KEY</strong> yang terdaftar di file <code>.env.local</code> (untuk lokal) atau di Dashboard Vercel (Environment Variables).
+            <p style={{ fontSize: '0.9rem', lineHeight: '1.6', marginBottom: '10px', color: 'var(--mocha)' }}>
+              Halaman ini memerlukan <strong>VITE_SUPABASE_URL</strong> dan <strong>VITE_SUPABASE_ANON_KEY</strong> yang terdaftar di file <code>.env.local</code> atau Environment Variables.
             </p>
-            <details style={{ fontSize: '0.85rem' }}>
-              <summary style={{ cursor: 'pointer', fontWeight: '600' }}>Cara Menghubungkan ke Supabase (Klik untuk detail)</summary>
+            <details style={{ fontSize: '0.84rem', color: 'var(--mocha)' }}>
+              <summary style={{ cursor: 'pointer', fontWeight: '600' }}>Cara Menghubungkan ke Supabase</summary>
               <ol style={{ paddingLeft: '20px', marginTop: '8px', lineHeight: '1.8' }}>
-                <li>Buat project baru gratis di <a href="https://supabase.com" target="_blank" rel="noreferrer">Supabase.com</a>.</li>
-                <li>Buat tabel <code>cooking_projects</code> di SQL Editor / Table Editor.</li>
+                <li>Buat project di <a href="https://supabase.com" target="_blank" rel="noreferrer">Supabase.com</a>.</li>
+                <li>Buat tabel <code>cooking_projects</code> di SQL Editor.</li>
                 <li>Buat Storage Bucket bernama <code>dishes</code> (set ke Public).</li>
-                <li>Buat akun User baru di menu <code>Authentication -&gt; Users</code>.</li>
-                <li>Salin <strong>URL</strong> dan <strong>anon key</strong> dari menu <code>Project Settings -&gt; API</code> ke file <code>.env.local</code> / Vercel.</li>
+                <li>Buat akun User di menu <code>Authentication -&gt; Users</code>.</li>
+                <li>Salin <strong>URL</strong> dan <strong>anon key</strong> ke file <code>.env.local</code>.</li>
               </ol>
             </details>
           </div>
         )}
 
-        {/* JIKA BELUM LOGIN */}
         {!user ? (
-          <div style={{
-            maxWidth: '440px',
-            margin: '40px auto',
-            background: 'var(--white)',
-            padding: '40px',
-            borderRadius: 'var(--radius)',
-            boxShadow: 'var(--shadow-lg)',
-            border: '1px solid var(--rose-100)'
-          }}>
+          <div className="admin-card" style={{ maxWidth: '440px', margin: '40px auto' }}>
             <div style={{ textAlign: 'center', marginBottom: '28px' }}>
               <div style={{
                 width: '56px', height: '56px', borderRadius: '50%',
@@ -330,91 +629,73 @@ export default function Admin({ onNavigate }) {
                 <Lock size={24} strokeWidth={1.75} aria-hidden="true" />
               </div>
               <h2 className="section-title" style={{ fontSize: '1.8rem' }}>Admin <em>Login</em></h2>
-              <p style={{ color: 'var(--mocha)', fontSize: '0.85rem' }}>Masuk untuk menambah & mengelola foto masakan</p>
+              <p style={{ color: 'var(--mocha)', fontSize: '0.85rem' }}>Masuk untuk mengelola katalog masakan &amp; sertifikat</p>
             </div>
 
             {loginError && (
-              <div style={{
-                background: '#f8d7da', color: '#721c24', padding: '12px 16px',
-                borderRadius: '8px', fontSize: '0.85rem', marginBottom: '20px'
-              }}>
-                {loginError}
+              <div className="admin-alert admin-alert--error">
+                <AlertCircle size={16} strokeWidth={1.75} aria-hidden="true" />
+                <span>{loginError}</span>
               </div>
             )}
 
             <form onSubmit={handleLogin} style={{ display: 'flex', flexDirection: 'column', gap: '18px' }}>
               <div>
-                <label style={{ display: 'block', fontSize: '0.82rem', fontWeight: '500', color: 'var(--bark)', marginBottom: '6px' }}>
-                  Email Admin
-                </label>
-                <input 
-                  type="email" 
+                <label className="admin-label">Email Admin</label>
+                <input
+                  type="email"
+                  className="admin-input"
                   value={email}
-                  onChange={e => setEmail(e.target.value)}
+                  onChange={(e) => setEmail(e.target.value)}
                   placeholder="admin@domain.com"
                   required
-                  style={{
-                    width: '100%', padding: '12px 16px', borderRadius: '10px',
-                    border: '1px solid var(--rose-200)', outline: 'none', fontSize: '0.9rem',
-                    fontFamily: 'var(--font-body)'
-                  }}
                 />
               </div>
 
               <div>
-                <label style={{ display: 'block', fontSize: '0.82rem', fontWeight: '500', color: 'var(--bark)', marginBottom: '6px' }}>
-                  Password
-                </label>
-                <input 
-                  type="password" 
+                <label className="admin-label">Password</label>
+                <input
+                  type="password"
+                  className="admin-input"
                   value={password}
-                  onChange={e => setPassword(e.target.value)}
+                  onChange={(e) => setPassword(e.target.value)}
                   placeholder="••••••••"
                   required
-                  style={{
-                    width: '100%', padding: '12px 16px', borderRadius: '10px',
-                    border: '1px solid var(--rose-200)', outline: 'none', fontSize: '0.9rem',
-                    fontFamily: 'var(--font-body)'
-                  }}
                 />
               </div>
 
-              <button 
-                type="submit" 
+              <button
+                type="submit"
                 disabled={submittingLogin}
-                className="btn-primary" 
-                style={{ width: '100%', justifyContent: 'center', marginTop: '10px', padding: '14px' }}
+                className="btn-primary"
+                style={{ width: '100%', justifyContent: 'center', marginTop: '6px' }}
               >
                 {submittingLogin ? 'Proses Login...' : 'Masuk Dashboard'}
               </button>
             </form>
           </div>
         ) : (
-          /* JIKA SUDAH LOGIN (DASHBOARD ADMIN) */
           <div>
             {/* Header Dashboard */}
-            <div style={{
-              display: 'flex', justifyContent: 'space-between', alignItems: 'center',
-              marginBottom: '32px', background: 'var(--white)', padding: '20px 28px',
-              borderRadius: 'var(--radius)', boxShadow: 'var(--shadow)'
-            }}>
+            <div className="admin-header-card">
               <div>
                 <span className="section-label" style={{ marginBottom: '4px' }}>Dashboard Admin</span>
                 <h2 style={{ fontSize: '1.4rem', fontFamily: 'var(--font-display)', color: 'var(--bark)' }}>
                   Selamat Datang, <em>{user.email}</em>
                 </h2>
               </div>
-              <button 
+              <button
                 onClick={handleLogout}
-                className="btn-outline" 
+                className="btn-outline"
                 style={{ padding: '8px 20px', fontSize: '0.82rem' }}
               >
-                <LogOut size={16} strokeWidth={1.75} aria-hidden="true" /> Logout
+                <LogOut size={16} strokeWidth={1.75} aria-hidden="true" />
+                <span>Logout</span>
               </button>
             </div>
 
             {/* Tab Switcher */}
-            <div style={{ display: 'flex', gap: '12px', marginBottom: '28px', flexWrap: 'wrap' }}>
+            <div className="admin-tabs">
               <button
                 type="button"
                 onClick={() => setActiveTab('dishes')}
@@ -436,190 +717,678 @@ export default function Admin({ onNavigate }) {
             </div>
 
             {activeTab === 'dishes' ? (
-              /* Grid Form & Table Masakan */
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr', gap: '40px' }}>
-                {/* Form Input Masakan Baru */}
-                <div style={{
-                  background: 'var(--white)', padding: '32px',
-                  borderRadius: 'var(--radius)', boxShadow: 'var(--shadow)'
-                }}>
-                  <h3 className="section-title" style={{ fontSize: '1.5rem', marginBottom: '20px', display: 'flex', alignItems: 'center', gap: '8px' }}>
-                    <Plus size={20} strokeWidth={1.75} aria-hidden="true" />
-                    <span>Tambah <em>Masakan Baru</em></span>
-                  </h3>
+              <div>
+                {formSuccess && dishMode === 'list' && (
+                  <div className="admin-alert admin-alert--success">
+                    <CheckCircle2 size={16} strokeWidth={1.75} aria-hidden="true" />
+                    <span>{formSuccess}</span>
+                  </div>
+                )}
 
-                  {formError && (
-                    <div style={{ background: '#f8d7da', color: '#721c24', padding: '12px 16px', borderRadius: '8px', marginBottom: '20px', fontSize: '0.85rem' }}>
-                      {formError}
-                    </div>
-                  )}
-                  {formSuccess && (
-                    <div style={{ background: '#d4edda', color: '#155724', padding: '12px 16px', borderRadius: '8px', marginBottom: '20px', fontSize: '0.85rem', display: 'flex', alignItems: 'center', gap: '8px' }}>
-                      <CheckCircle2 size={16} strokeWidth={1.75} aria-hidden="true" /> {formSuccess}
-                    </div>
-                  )}
+                {schemaNotice && (
+                  <div className="admin-alert admin-alert--warning">
+                    <AlertCircle size={16} strokeWidth={1.75} aria-hidden="true" />
+                    <span>{schemaNotice}</span>
+                  </div>
+                )}
 
-                  <form onSubmit={handleAddProject} style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '20px' }}>
-                    {/* Judul */}
-                    <div style={{ gridColumn: 'span 2' }}>
-                      <label style={labelStyle}>Judul Masakan *</label>
-                      <input 
-                        type="text" 
-                        value={title} 
-                        onChange={e => setTitle(e.target.value)} 
-                        placeholder="Contoh: Burnt Basque Cheesecake" 
-                        required 
-                        style={inputStyle} 
-                      />
-                    </div>
-
-                    {/* Kategori */}
-                    <div>
-                      <label style={labelStyle}>Kategori</label>
-                      <select value={category} onChange={e => setCategory(e.target.value)} style={inputStyle}>
-                        <option value="Pastry">Pastry</option>
-                        <option value="Hot Kitchen">Hot Kitchen</option>
-                        <option value="Cold Kitchen">Cold Kitchen</option>
-                        <option value="Drinks">Drinks</option>
-                      </select>
+                {dishMode === 'list' && (
+                  <div className="admin-card">
+                    <div className="admin-list-header">
+                      <div>
+                        <h3 className="section-title" style={{ fontSize: '1.5rem', marginBottom: 0 }}>
+                          Daftar <em>Masakan ({projects.length})</em>
+                        </h3>
+                      </div>
+                      <div className="admin-list-actions">
+                        <button
+                          type="button"
+                          onClick={loadProjects}
+                          className="btn-outline"
+                          style={{ padding: '9px 16px', fontSize: '0.82rem' }}
+                          title="Refresh Data"
+                        >
+                          <RefreshCw size={14} strokeWidth={1.75} className={loadingData ? 'spin' : ''} aria-hidden="true" />
+                          <span>Refresh</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={startCreateFlow}
+                          className="btn-primary"
+                          style={{ padding: '10px 20px', fontSize: '0.84rem' }}
+                        >
+                          <Plus size={16} strokeWidth={1.75} aria-hidden="true" />
+                          <span>Add New Cooking</span>
+                        </button>
+                      </div>
                     </div>
 
-                    {/* Date */}
-                    <div>
-                      <label style={labelStyle}>Bulan & Tahun (Date)</label>
-                      <input 
-                        type="text" 
-                        value={date} 
-                        onChange={e => setDate(e.target.value)} 
-                        placeholder="March 2025" 
-                        style={inputStyle} 
-                      />
-                    </div>
+                    {listError && (
+                      <div className="admin-alert admin-alert--error">
+                        <AlertCircle size={16} strokeWidth={1.75} aria-hidden="true" />
+                        <span>{listError}</span>
+                      </div>
+                    )}
 
-                    {/* Tags */}
-                    <div style={{ gridColumn: 'span 2' }}>
-                      <label style={labelStyle}>Tags (Dipisah koma)</label>
-                      <input 
-                        type="text" 
-                        value={tags} 
-                        onChange={e => setTags(e.target.value)} 
-                        placeholder="Baking, Dessert, Fusion" 
-                        style={inputStyle} 
-                      />
-                    </div>
+                    {loadingData ? (
+                      <p style={{ color: 'var(--mocha)' }}>Memuat data masakan...</p>
+                    ) : projects.length === 0 ? (
+                      <p style={{ color: 'var(--mocha)' }}>
+                        Belum ada masakan di database. Klik <strong>Add New Cooking</strong> untuk menambahkan karya pertama.
+                      </p>
+                    ) : (
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+                        {projects.map((item) => {
+                          const station = getProjectStation(item);
+                          return (
+                            <div key={item.id} className="admin-row">
+                              <div className="admin-row-info">
+                                <div className="admin-row-thumb">
+                                  {item.image ? (
+                                    <img src={item.image} alt={item.title} />
+                                  ) : (
+                                    <DishCategoryIcon category={station} size={22} strokeWidth={1.75} />
+                                  )}
+                                </div>
+                                <div>
+                                  <h4 className="admin-row-title">{item.title}</h4>
+                                  <div className="admin-row-meta">
+                                    <span className="admin-row-cat">
+                                      {item.category && item.category !== station
+                                        ? `${station} / ${item.category}`
+                                        : station}
+                                    </span>
+                                    {item.minutes && <span>{item.minutes} min</span>}
+                                    {item.date && <span>{item.date}</span>}
+                                  </div>
+                                </div>
+                              </div>
 
-                    {/* Deskripsi */}
-                    <div style={{ gridColumn: 'span 2' }}>
-                      <label style={labelStyle}>Deskripsi Cerita Masakan</label>
-                      <textarea 
-                        rows={3} 
-                        value={description} 
-                        onChange={e => setDescription(e.target.value)} 
-                        placeholder="Jelaskan cita rasa, bahan spesial, atau cerita di balik masakan ini..." 
-                        style={{ ...inputStyle, resize: 'vertical' }} 
-                      />
-                    </div>
+                              <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                                <button
+                                  type="button"
+                                  onClick={() => startEditFlow(item)}
+                                  className="admin-icon-btn"
+                                  title="Edit Masakan"
+                                  aria-label={`Edit ${item.title}`}
+                                >
+                                  <Pencil size={17} strokeWidth={1.75} aria-hidden="true" />
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => handleDelete(item.id, item.title)}
+                                  className="admin-icon-btn admin-icon-btn--danger"
+                                  title="Hapus Masakan"
+                                  aria-label={`Hapus ${item.title}`}
+                                >
+                                  <Trash2 size={17} strokeWidth={1.75} aria-hidden="true" />
+                                </button>
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+                )}
 
-                    <ImageUploadField
-                      label="Upload Foto Masakan"
-                      file={imageFile}
-                      preview={imagePreview}
-                      onChange={handleFileChange}
-                      promptText="Klik atau seret foto masakan ke sini (PNG, JPG, WEBP)"
-                    />
-
-                    {/* Submit Button */}
-                    <div style={{ gridColumn: 'span 2', marginTop: '10px' }}>
-                      <button 
-                        type="submit" 
-                        disabled={submittingForm}
-                        className="btn-primary" 
-                        style={{ width: '100%', justifyContent: 'center' }}
+                {dishMode === 'choose-category' && (
+                  <div className="admin-card">
+                    <div className="admin-form-topbar">
+                      <div>
+                        <span className="section-label" style={{ marginBottom: '6px' }}>Step 1 of 2</span>
+                        <h3 className="section-title" style={{ fontSize: '1.65rem', marginBottom: '4px' }}>
+                          Pilih <em>Kategori Masakan</em>
+                        </h3>
+                        <p style={{ color: 'var(--mocha)', fontSize: '0.88rem' }}>
+                          Pilih station kuliner terlebih dahulu untuk menyesuaikan atribut form yang relevan.
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={cancelDishForm}
+                        className="btn-outline"
+                        style={{ padding: '9px 18px', fontSize: '0.82rem' }}
                       >
-                        {submittingForm ? 'Mengunggah & Menyimpan...' : 'Upload & Simpan Masakan'}
+                        <ArrowLeft size={15} strokeWidth={1.75} aria-hidden="true" />
+                        <span>Cancel</span>
                       </button>
                     </div>
-                  </form>
-                </div>
 
-                {/* Tabel / Daftar Masakan */}
-                <div style={{
-                  background: 'var(--white)', padding: '32px',
-                  borderRadius: 'var(--radius)', boxShadow: 'var(--shadow)'
-                }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px' }}>
-                    <h3 className="section-title" style={{ fontSize: '1.5rem', marginBottom: 0 }}>
-                      Daftar <em>Masakan ({projects.length})</em>
-                    </h3>
-                    <button 
-                      onClick={loadProjects} 
-                      className="btn-outline" 
-                      style={{ padding: '6px 14px', fontSize: '0.8rem' }}
-                      title="Refresh Data"
-                    >
-                      <RefreshCw size={14} strokeWidth={1.75} className={loadingData ? 'spin' : ''} aria-hidden="true" /> Refresh
-                    </button>
-                  </div>
-
-                  {loadingData ? (
-                    <p style={{ color: 'var(--mocha)' }}>Memuat data masakan...</p>
-                  ) : projects.length === 0 ? (
-                    <p style={{ color: 'var(--mocha)' }}>Belum ada masakan di database.</p>
-                  ) : (
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-                      {projects.map((item) => (
-                        <div 
-                          key={item.id} 
-                          style={{
-                            display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-                            padding: '12px 16px', background: 'var(--cream)', borderRadius: '12px',
-                            border: '1px solid var(--rose-100)'
-                          }}
-                        >
-                          <div style={{ display: 'flex', alignItems: 'center', gap: '14px' }}>
-                            <div style={{
-                              width: '48px', height: '48px', borderRadius: '10px',
-                              background: 'var(--rose-100)', color: 'var(--rose-500)',
-                              overflow: 'hidden', display: 'flex',
-                              alignItems: 'center', justifyContent: 'center'
-                            }}>
-                              {item.image ? (
-                                <img src={item.image} alt={item.title} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
-                              ) : (
-                                <DishCategoryIcon category={item.category} size={22} strokeWidth={1.75} />
-                              )}
-                            </div>
+                    <div className="category-picker-grid">
+                      {CATEGORY_OPTIONS.map((opt) => {
+                        const Icon = opt.icon;
+                        return (
+                          <button
+                            key={opt.id}
+                            type="button"
+                            className="category-choice-card"
+                            onClick={() => selectCategoryForCreate(opt.id)}
+                          >
+                            <span className="category-choice-icon">
+                              <Icon size={22} strokeWidth={1.75} aria-hidden="true" />
+                            </span>
                             <div>
-                              <h4 style={{ fontSize: '0.95rem', fontWeight: '500', color: 'var(--bark)' }}>{item.title}</h4>
-                              <span style={{ fontSize: '0.75rem', color: 'var(--rose-500)', fontWeight: '500' }}>{item.category}</span>
-                              <span style={{ fontSize: '0.75rem', color: 'var(--mocha)', marginLeft: '10px' }}>• {item.date}</span>
+                              <div className="category-choice-title">{opt.title}</div>
+                              <div className="category-choice-desc">{opt.description}</div>
                             </div>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+
+                {dishMode === 'form' && (
+                  <div className="admin-card">
+                    <div className="admin-form-topbar">
+                      <div>
+                        <span className="section-label" style={{ marginBottom: '4px' }}>
+                          {editingId ? 'Edit Cooking Project' : 'Step 2 of 2 · Create Cooking Project'}
+                        </span>
+                        <h3 className="section-title" style={{ fontSize: '1.6rem', marginBottom: 0 }}>
+                          {editingId ? (
+                            <>Edit <em>{formState.title || 'Project'}</em></>
+                          ) : (
+                            <>Tambah <em>{formState.type}</em></>
+                          )}
+                        </h3>
+                      </div>
+
+                      <div className="admin-station-switcher" role="group" aria-label="Kategori utama">
+                        {COOKING_CATEGORIES.map((station) => (
+                          <button
+                            key={station}
+                            type="button"
+                            onClick={() => handleStationChange(station)}
+                            className={`admin-station-chip ${formState.type === station ? 'active' : ''}`}
+                          >
+                            <DishCategoryIcon category={station} size={14} strokeWidth={1.75} />
+                            <span>{station}</span>
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    {formError && (
+                      <div className="admin-alert admin-alert--error">
+                        <AlertCircle size={16} strokeWidth={1.75} aria-hidden="true" />
+                        <span>{formError}</span>
+                      </div>
+                    )}
+
+                    <form onSubmit={handleSaveProject} className="admin-form-sections">
+                      {/* Section A: General Information */}
+                      <div className="admin-form-section">
+                        <div className="admin-form-section-title">General Information</div>
+                        <div className="admin-grid-2">
+                          <div>
+                            <label className="admin-label">Title *</label>
+                            <input
+                              type="text"
+                              className="admin-input"
+                              value={formState.title}
+                              onChange={(e) => updateField('title', e.target.value)}
+                              placeholder="Contoh: Classic Pain au Chocolat"
+                              required
+                            />
                           </div>
 
+                          <div>
+                            <label className="admin-label">Category / Subcategory</label>
+                            <input
+                              type="text"
+                              className="admin-input"
+                              value={formState.category}
+                              onChange={(e) => updateField('category', e.target.value)}
+                              placeholder={`Default: ${formState.type} (opsional, misal: Viennoiserie)`}
+                            />
+                          </div>
+
+                          <div className="admin-span-2">
+                            <label className="admin-label">Description</label>
+                            <textarea
+                              rows={3}
+                              className="admin-input"
+                              style={{ resize: 'vertical' }}
+                              value={formState.description}
+                              onChange={(e) => updateField('description', e.target.value)}
+                              placeholder="Ceritakan karakter rasa, teknik utama, dan inspirasi hidangan ini..."
+                            />
+                          </div>
+
+                          <div>
+                            <label className="admin-label">Tags (pisahkan dengan koma)</label>
+                            <input
+                              type="text"
+                              className="admin-input"
+                              value={formState.tags}
+                              onChange={(e) => updateField('tags', e.target.value)}
+                              placeholder="Laminated, Butter, French"
+                            />
+                          </div>
+
+                          <div>
+                            <label className="admin-label">Cuisine</label>
+                            <input
+                              type="text"
+                              className="admin-input"
+                              value={formState.cuisine}
+                              onChange={(e) => updateField('cuisine', e.target.value)}
+                              placeholder="Contoh: French, Indonesian, Japanese"
+                            />
+                          </div>
+
+                          <div>
+                            <label className="admin-label">Date</label>
+                            <input
+                              type="text"
+                              className="admin-input"
+                              value={formState.date}
+                              onChange={(e) => updateField('date', e.target.value)}
+                              placeholder="Contoh: March 2025"
+                            />
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* Section B: Timing & Hero Statistics */}
+                      <div className="admin-form-section">
+                        <div className="admin-form-section-title">Duration &amp; Specifications</div>
+                        <div className="admin-grid-3">
+                          <div>
+                            <label className="admin-label">Total Minutes</label>
+                            <input
+                              type="number"
+                              min="0"
+                              className="admin-input"
+                              value={formState.minutes}
+                              onChange={(e) => updateField('minutes', e.target.value)}
+                              placeholder="Contoh: 45"
+                            />
+                          </div>
+
+                          <div>
+                            <label className="admin-label">Preparation Time (min)</label>
+                            <input
+                              type="number"
+                              min="0"
+                              className="admin-input"
+                              value={formState.prep_time}
+                              onChange={(e) => updateField('prep_time', e.target.value)}
+                              placeholder="Contoh: 20"
+                            />
+                          </div>
+
+                          <div>
+                            <label className="admin-label">
+                              {formState.type === 'Pastry' ? 'Baking Time (min)' : 'Cooking / Baking Time (min)'}
+                            </label>
+                            <input
+                              type="number"
+                              min="0"
+                              className="admin-input"
+                              value={formState.cook_time}
+                              onChange={(e) => updateField('cook_time', e.target.value)}
+                              placeholder="Contoh: 25"
+                            />
+                          </div>
+
+                          <div>
+                            <label className="admin-label">Difficulty</label>
+                            <select
+                              className="admin-input"
+                              value={formState.difficulty}
+                              onChange={(e) => updateField('difficulty', e.target.value)}
+                            >
+                              <option value="">Pilih tingkat kesulitan</option>
+                              <option value="Easy">Easy</option>
+                              <option value="Medium">Medium</option>
+                              <option value="Hard">Hard</option>
+                            </select>
+                          </div>
+
+                          <div>
+                            <label className="admin-label">Servings</label>
+                            <input
+                              type="number"
+                              min="1"
+                              className="admin-input"
+                              value={formState.servings}
+                              onChange={(e) => updateField('servings', e.target.value)}
+                              placeholder="Contoh: 4"
+                            />
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* Section C: Conditional Category Fields */}
+                      <div className="admin-form-section">
+                        <div className="admin-form-section-title">
+                          {formState.type} Specific Attributes
+                        </div>
+
+                        {formState.type === 'Pastry' && (
+                          <div className="admin-grid-3">
+                            <div>
+                              <label className="admin-label">Baking Temperature (°C)</label>
+                              <input
+                                type="number"
+                                min="0"
+                                className="admin-input"
+                                value={formState.baking_temperature}
+                                onChange={(e) => updateField('baking_temperature', e.target.value)}
+                                placeholder="Contoh: 190"
+                              />
+                            </div>
+                            <div>
+                              <label className="admin-label">Pastry Type</label>
+                              <input
+                                type="text"
+                                className="admin-input"
+                                value={formState.pastry_type}
+                                onChange={(e) => updateField('pastry_type', e.target.value)}
+                                placeholder="Contoh: Viennoiserie, Tart, Choux"
+                              />
+                            </div>
+                            <div>
+                              <label className="admin-label">Texture</label>
+                              <input
+                                type="text"
+                                className="admin-input"
+                                value={formState.texture}
+                                onChange={(e) => updateField('texture', e.target.value)}
+                                placeholder="Contoh: Flaky & Crisp, Creamy"
+                              />
+                            </div>
+                          </div>
+                        )}
+
+                        {formState.type === 'Hot Kitchen' && (
+                          <div className="admin-grid-2">
+                            <div>
+                              <label className="admin-label">Cooking Method</label>
+                              <input
+                                type="text"
+                                className="admin-input"
+                                value={formState.cooking_method}
+                                onChange={(e) => updateField('cooking_method', e.target.value)}
+                                placeholder="Contoh: Stir-fry, Braising, Pan-sear"
+                              />
+                            </div>
+                            <div>
+                              <label className="admin-label">Spice Level</label>
+                              <input
+                                type="text"
+                                className="admin-input"
+                                value={formState.spice_level}
+                                onChange={(e) => updateField('spice_level', e.target.value)}
+                                placeholder="Contoh: Mild, Medium, Spicy"
+                              />
+                            </div>
+                          </div>
+                        )}
+
+                        {formState.type === 'Cold Kitchen' && (
+                          <div className="admin-grid-2">
+                            <div>
+                              <label className="admin-label">Preparation Method</label>
+                              <input
+                                type="text"
+                                className="admin-input"
+                                value={formState.preparation_method}
+                                onChange={(e) => updateField('preparation_method', e.target.value)}
+                                placeholder="Contoh: Emulsifying, Curing, Tossing"
+                              />
+                            </div>
+                            <div>
+                              <label className="admin-label">Serving Temperature</label>
+                              <input
+                                type="text"
+                                className="admin-input"
+                                value={formState.serving_temperature}
+                                onChange={(e) => updateField('serving_temperature', e.target.value)}
+                                placeholder="Contoh: Chilled (4–6°C)"
+                              />
+                            </div>
+                          </div>
+                        )}
+
+                        {formState.type === 'Drinks' && (
+                          <div className="admin-grid-2">
+                            <div>
+                              <label className="admin-label">Drink Type</label>
+                              <input
+                                type="text"
+                                className="admin-input"
+                                value={formState.drink_type}
+                                onChange={(e) => updateField('drink_type', e.target.value)}
+                                placeholder="Contoh: Espresso Mocktail, Herbal Tea"
+                              />
+                            </div>
+                            <div>
+                              <label className="admin-label">Serving Temperature</label>
+                              <input
+                                type="text"
+                                className="admin-input"
+                                value={formState.serving_temperature}
+                                onChange={(e) => updateField('serving_temperature', e.target.value)}
+                                placeholder="Contoh: Iced, Hot (65°C)"
+                              />
+                            </div>
+                          </div>
+                        )}
+                      </div>
+
+                      {/* Section D: Media */}
+                      <div className="admin-form-section">
+                        <div className="admin-form-section-title">Media &amp; Gallery</div>
+                        <div className="admin-grid-2">
+                          <ImageUploadField
+                            label="Main Image"
+                            file={mainImageFile}
+                            preview={mainImagePreview}
+                            onChange={handleMainImageChange}
+                            onClear={handleClearMainImage}
+                            promptText="Klik atau seret gambar utama ke sini (PNG, JPG, WEBP)"
+                          />
+
+                          <div>
+                            <label className="admin-label">Gallery Images (opsional, multi foto)</label>
+                            <div className="admin-dropzone">
+                              <input
+                                type="file"
+                                accept="image/*"
+                                multiple
+                                onChange={handleGalleryFilesChange}
+                              />
+                              <CloudUpload size={28} strokeWidth={1.5} color="var(--rose-400)" aria-hidden="true" />
+                              <p style={{ fontSize: '0.84rem', color: 'var(--mocha)', marginTop: '6px' }}>
+                                Pilih satu atau beberapa foto tambahan untuk galeri
+                              </p>
+                            </div>
+
+                            {(formState.gallery_images.length > 0 || newGalleryFiles.length > 0) && (
+                              <div className="admin-gallery-grid">
+                                {formState.gallery_images.map((url, idx) => (
+                                  <div key={`existing-${idx}`} className="admin-gallery-item">
+                                    <img src={url} alt={`Gallery ${idx + 1}`} />
+                                    <button
+                                      type="button"
+                                      className="admin-preview-remove"
+                                      onClick={() => removeExistingGalleryImage(idx)}
+                                      aria-label="Hapus foto galeri"
+                                    >
+                                      <X size={13} strokeWidth={2} aria-hidden="true" />
+                                    </button>
+                                  </div>
+                                ))}
+                                {newGalleryFiles.map((entry, idx) => (
+                                  <div key={`pending-${idx}`} className="admin-gallery-item">
+                                    <img src={entry.preview} alt={`Upload baru ${idx + 1}`} />
+                                    <button
+                                      type="button"
+                                      className="admin-preview-remove"
+                                      onClick={() => removePendingGalleryFile(idx)}
+                                      aria-label="Batalkan foto galeri"
+                                    >
+                                      <X size={13} strokeWidth={2} aria-hidden="true" />
+                                    </button>
+                                  </div>
+                                ))}
+                              </div>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* Section E: Ingredients */}
+                      <div className="admin-form-section">
+                        <div className="admin-form-section-title">Ingredients</div>
+                        <div className="admin-dynamic-list">
+                          {formState.ingredients.map((row, idx) => (
+                            <div key={idx} className="admin-ingredient-row">
+                              <input
+                                type="text"
+                                className="admin-input"
+                                value={row.name}
+                                onChange={(e) => updateIngredient(idx, 'name', e.target.value)}
+                                placeholder="Ingredient name (misal: Unsalted Butter)"
+                              />
+                              <input
+                                type="text"
+                                className="admin-input"
+                                value={row.quantity}
+                                onChange={(e) => updateIngredient(idx, 'quantity', e.target.value)}
+                                placeholder="Qty (250)"
+                              />
+                              <input
+                                type="text"
+                                className="admin-input"
+                                value={row.unit}
+                                onChange={(e) => updateIngredient(idx, 'unit', e.target.value)}
+                                placeholder="Unit (gr, ml, pcs)"
+                              />
+                              <button
+                                type="button"
+                                className="admin-icon-btn admin-icon-btn--danger"
+                                onClick={() => removeIngredientRow(idx)}
+                                aria-label="Hapus bahan"
+                                title="Hapus bahan"
+                              >
+                                <Trash2 size={16} strokeWidth={1.75} aria-hidden="true" />
+                              </button>
+                            </div>
+                          ))}
                           <button
-                            onClick={() => handleDelete(item.id, item.title)}
-                            style={{
-                              background: 'transparent', border: 'none', color: '#dc3545',
-                              cursor: 'pointer', padding: '8px', borderRadius: '8px',
-                              transition: 'background 0.2s'
-                            }}
-                            title="Hapus Masakan"
+                            type="button"
+                            className="admin-add-item-btn"
+                            onClick={addIngredientRow}
                           >
-                            <Trash2 size={18} strokeWidth={1.75} aria-hidden="true" />
+                            <Plus size={14} strokeWidth={1.75} aria-hidden="true" />
+                            <span>Add Ingredient</span>
                           </button>
                         </div>
-                      ))}
-                    </div>
-                  )}
-                </div>
+                      </div>
+
+                      {/* Section F: Equipment & Tips */}
+                      <div className="admin-grid-2">
+                        <div className="admin-form-section">
+                          <div className="admin-form-section-title">Equipment</div>
+                          <div className="admin-dynamic-list">
+                            {formState.equipment.map((eq, idx) => (
+                              <div key={idx} className="admin-list-item-row">
+                                <input
+                                  type="text"
+                                  className="admin-input"
+                                  value={eq}
+                                  onChange={(e) => updateListItem('equipment', idx, e.target.value)}
+                                  placeholder="Contoh: Stand Mixer, Pastry Brush"
+                                />
+                                <button
+                                  type="button"
+                                  className="admin-icon-btn admin-icon-btn--danger"
+                                  onClick={() => removeListItem('equipment', idx)}
+                                  aria-label="Hapus peralatan"
+                                >
+                                  <Trash2 size={16} strokeWidth={1.75} aria-hidden="true" />
+                                </button>
+                              </div>
+                            ))}
+                            <button
+                              type="button"
+                              className="admin-add-item-btn"
+                              onClick={() => addListItem('equipment')}
+                            >
+                              <Plus size={14} strokeWidth={1.75} aria-hidden="true" />
+                              <span>Add Equipment</span>
+                            </button>
+                          </div>
+                        </div>
+
+                        <div className="admin-form-section">
+                          <div className="admin-form-section-title">Cooking Tips</div>
+                          <div className="admin-dynamic-list">
+                            {formState.tips.map((tip, idx) => (
+                              <div key={idx} className="admin-list-item-row">
+                                <input
+                                  type="text"
+                                  className="admin-input"
+                                  value={tip}
+                                  onChange={(e) => updateListItem('tips', idx, e.target.value)}
+                                  placeholder="Contoh: Pastikan mentega tetap dingin saat laminasi"
+                                />
+                                <button
+                                  type="button"
+                                  className="admin-icon-btn admin-icon-btn--danger"
+                                  onClick={() => removeListItem('tips', idx)}
+                                  aria-label="Hapus tips"
+                                >
+                                  <Trash2 size={16} strokeWidth={1.75} aria-hidden="true" />
+                                </button>
+                              </div>
+                            ))}
+                            <button
+                              type="button"
+                              className="admin-add-item-btn"
+                              onClick={() => addListItem('tips')}
+                            >
+                              <Plus size={14} strokeWidth={1.75} aria-hidden="true" />
+                              <span>Add Tip</span>
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="admin-form-footer">
+                        <button
+                          type="button"
+                          className="btn-outline"
+                          onClick={cancelDishForm}
+                          disabled={submittingForm}
+                        >
+                          Cancel
+                        </button>
+                        <button
+                          type="submit"
+                          className="btn-primary"
+                          disabled={submittingForm}
+                        >
+                          {submittingForm
+                            ? 'Menyimpan...'
+                            : editingId
+                              ? 'Update Project'
+                              : 'Save Project'}
+                        </button>
+                      </div>
+                    </form>
+                  </div>
+                )}
               </div>
             ) : (
-              /* Grid Form & List Sertifikat */
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr', gap: '40px' }}>
-                <div style={{
-                  background: 'var(--white)', padding: '32px',
-                  borderRadius: 'var(--radius)', boxShadow: 'var(--shadow)'
-                }}>
+              /* Tab Sertifikat */
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr', gap: '32px' }}>
+                <div className="admin-card">
                   <h3 className="section-title" style={{ fontSize: '1.5rem', marginBottom: '12px', display: 'flex', alignItems: 'center', gap: '8px' }}>
                     <Plus size={20} strokeWidth={1.75} aria-hidden="true" />
                     <span>Tambah <em>Sertifikat Baru</em></span>
@@ -635,54 +1404,60 @@ export default function Admin({ onNavigate }) {
                   </details>
 
                   {certError && (
-                    <div style={{ background: '#f8d7da', color: '#721c24', padding: '12px 16px', borderRadius: '8px', marginBottom: '20px', fontSize: '0.85rem' }}>
-                      {certError}
+                    <div className="admin-alert admin-alert--error">
+                      <AlertCircle size={16} strokeWidth={1.75} aria-hidden="true" />
+                      <span>{certError}</span>
                     </div>
                   )}
                   {certSuccess && (
-                    <div style={{ background: '#d4edda', color: '#155724', padding: '12px 16px', borderRadius: '8px', marginBottom: '20px', fontSize: '0.85rem', display: 'flex', alignItems: 'center', gap: '8px' }}>
-                      <CheckCircle2 size={16} strokeWidth={1.75} aria-hidden="true" /> {certSuccess}
+                    <div className="admin-alert admin-alert--success">
+                      <CheckCircle2 size={16} strokeWidth={1.75} aria-hidden="true" />
+                      <span>{certSuccess}</span>
                     </div>
                   )}
 
-                  <form onSubmit={handleAddCertificate} style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '20px' }}>
-                    <div style={{ gridColumn: 'span 2' }}>
-                      <label style={labelStyle}>Judul Sertifikat *</label>
+                  <form onSubmit={handleAddCertificate} className="admin-grid-2">
+                    <div className="admin-span-2">
+                      <label className="admin-label">Judul Sertifikat *</label>
                       <input
                         type="text"
+                        className="admin-input"
                         value={certTitle}
-                        onChange={e => setCertTitle(e.target.value)}
+                        onChange={(e) => setCertTitle(e.target.value)}
                         placeholder="Contoh: ServSafe Food Handler Certification"
                         required
-                        style={inputStyle}
                       />
                     </div>
 
                     <div>
-                      <label style={labelStyle}>Penerbit / Lembaga</label>
+                      <label className="admin-label">Penerbit / Lembaga</label>
                       <input
                         type="text"
+                        className="admin-input"
                         value={certIssuer}
-                        onChange={e => setCertIssuer(e.target.value)}
+                        onChange={(e) => setCertIssuer(e.target.value)}
                         placeholder="Contoh: National Restaurant Association"
-                        style={inputStyle}
                       />
                     </div>
 
                     <div>
-                      <label style={labelStyle}>Tahun</label>
+                      <label className="admin-label">Tahun</label>
                       <input
                         type="text"
+                        className="admin-input"
                         value={certYear}
-                        onChange={e => setCertYear(e.target.value)}
+                        onChange={(e) => setCertYear(e.target.value)}
                         placeholder="2025"
-                        style={inputStyle}
                       />
                     </div>
 
-                    <div style={{ gridColumn: 'span 2' }}>
-                      <label style={labelStyle}>Ikon Cadangan (jika tanpa foto)</label>
-                      <select value={certIcon} onChange={e => setCertIcon(e.target.value)} style={inputStyle}>
+                    <div className="admin-span-2">
+                      <label className="admin-label">Ikon Cadangan (jika tanpa foto)</label>
+                      <select
+                        className="admin-input"
+                        value={certIcon}
+                        onChange={(e) => setCertIcon(e.target.value)}
+                      >
                         <option value="award">Award</option>
                         <option value="medal">Medal</option>
                         <option value="coffee">Barista / Coffee</option>
@@ -691,15 +1466,21 @@ export default function Admin({ onNavigate }) {
                       </select>
                     </div>
 
-                    <ImageUploadField
-                      label="Upload Foto Sertifikat"
-                      file={certFile}
-                      preview={certPreview}
-                      onChange={handleCertFileChange}
-                      promptText="Klik atau seret foto sertifikat ke sini (PNG, JPG, WEBP)"
-                    />
+                    <div className="admin-span-2">
+                      <ImageUploadField
+                        label="Upload Foto Sertifikat"
+                        file={certFile}
+                        preview={certPreview}
+                        onChange={handleCertFileChange}
+                        onClear={() => {
+                          setCertFile(null);
+                          setCertPreview('');
+                        }}
+                        promptText="Klik atau seret foto sertifikat ke sini (PNG, JPG, WEBP)"
+                      />
+                    </div>
 
-                    <div style={{ gridColumn: 'span 2', marginTop: '10px' }}>
+                    <div className="admin-span-2" style={{ marginTop: '6px' }}>
                       <button
                         type="submit"
                         disabled={submittingCert}
@@ -712,22 +1493,20 @@ export default function Admin({ onNavigate }) {
                   </form>
                 </div>
 
-                {/* Daftar Sertifikat */}
-                <div style={{
-                  background: 'var(--white)', padding: '32px',
-                  borderRadius: 'var(--radius)', boxShadow: 'var(--shadow)'
-                }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px' }}>
+                <div className="admin-card">
+                  <div className="admin-list-header">
                     <h3 className="section-title" style={{ fontSize: '1.5rem', marginBottom: 0 }}>
                       Daftar <em>Sertifikat ({certs.length})</em>
                     </h3>
                     <button
+                      type="button"
                       onClick={loadCertificates}
                       className="btn-outline"
                       style={{ padding: '6px 14px', fontSize: '0.8rem' }}
                       title="Refresh Data Sertifikat"
                     >
-                      <RefreshCw size={14} strokeWidth={1.75} className={loadingCerts ? 'spin' : ''} aria-hidden="true" /> Refresh
+                      <RefreshCw size={14} strokeWidth={1.75} className={loadingCerts ? 'spin' : ''} aria-hidden="true" />
+                      <span>Refresh</span>
                     </button>
                   </div>
 
@@ -738,47 +1517,32 @@ export default function Admin({ onNavigate }) {
                   ) : (
                     <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
                       {certs.map((item) => (
-                        <div
-                          key={item.id || item.title}
-                          style={{
-                            display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-                            padding: '12px 16px', background: 'var(--cream)', borderRadius: '12px',
-                            border: '1px solid var(--rose-100)'
-                          }}
-                        >
-                          <div style={{ display: 'flex', alignItems: 'center', gap: '14px' }}>
-                            <div style={{
-                              width: '56px', height: '42px', borderRadius: '8px',
-                              background: 'var(--rose-100)', color: 'var(--rose-500)',
-                              overflow: 'hidden', display: 'flex',
-                              alignItems: 'center', justifyContent: 'center', flexShrink: 0
-                            }}>
+                        <div key={item.id || item.title} className="admin-row">
+                          <div className="admin-row-info">
+                            <div className="admin-row-thumb" style={{ width: '56px', height: '42px' }}>
                               {item.image ? (
-                                <img src={item.image} alt={item.title} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                                <img src={item.image} alt={item.title} />
                               ) : (
                                 <CertIcon icon={item.icon} size={20} strokeWidth={1.75} />
                               )}
                             </div>
                             <div>
-                              <h4 style={{ fontSize: '0.95rem', fontWeight: '500', color: 'var(--bark)' }}>{item.title}</h4>
-                              <span style={{ fontSize: '0.75rem', color: 'var(--rose-500)', fontWeight: '500' }}>{item.issuer}</span>
-                              {item.year && (
-                                <span style={{ fontSize: '0.75rem', color: 'var(--mocha)', marginLeft: '10px' }}>• {item.year}</span>
-                              )}
+                              <h4 className="admin-row-title">{item.title}</h4>
+                              <div className="admin-row-meta">
+                                <span className="admin-row-cat">{item.issuer}</span>
+                                {item.year && <span>{item.year}</span>}
+                              </div>
                             </div>
                           </div>
 
                           {item.id ? (
                             <button
+                              type="button"
                               onClick={() => handleDeleteCert(item.id, item.title)}
-                              style={{
-                                background: 'transparent', border: 'none', color: '#dc3545',
-                                cursor: 'pointer', padding: '8px', borderRadius: '8px',
-                                transition: 'background 0.2s'
-                              }}
+                              className="admin-icon-btn admin-icon-btn--danger"
                               title="Hapus Sertifikat"
                             >
-                              <Trash2 size={18} strokeWidth={1.75} aria-hidden="true" />
+                              <Trash2 size={17} strokeWidth={1.75} aria-hidden="true" />
                             </button>
                           ) : (
                             <span style={{ fontSize: '0.72rem', color: 'var(--mocha)', opacity: 0.7 }}>
@@ -794,19 +1558,7 @@ export default function Admin({ onNavigate }) {
             )}
           </div>
         )}
-
       </div>
     </div>
   );
 }
-
-const labelStyle = {
-  display: 'block', fontSize: '0.82rem', fontWeight: '500',
-  color: 'var(--bark)', marginBottom: '6px'
-};
-
-const inputStyle = {
-  width: '100%', padding: '12px 16px', borderRadius: '10px',
-  border: '1px solid var(--rose-200)', outline: 'none', fontSize: '0.9rem',
-  fontFamily: 'var(--font-body)'
-};

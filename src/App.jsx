@@ -4,6 +4,7 @@ import Home from "./pages/Home";
 import About from "./pages/About";
 import Skills from "./pages/Skills";
 import Projects from "./pages/Projects";
+import ProjectDetail from "./pages/ProjectDetail";
 import Contact from "./pages/Contact";
 import Admin from "./pages/Admin";
 import "./styles/global.css";
@@ -17,17 +18,26 @@ const pages = {
   admin:    Admin,
 };
 
+function parseHashRoute() {
+  const hash = window.location.hash || "";
+  if (hash === "#admin" || window.location.search.includes("admin")) {
+    return { page: "admin", projectId: null };
+  }
+  const projectMatch = hash.match(/^#project\/(\d+)$/);
+  if (projectMatch) {
+    return { page: "project-detail", projectId: Number(projectMatch[1]) };
+  }
+  return { page: "home", projectId: null };
+}
+
 export default function App() {
   const [theme, setTheme] = useState(() => {
     return localStorage.getItem("theme") || "light";
   });
 
-  const [activePage, setActivePage] = useState(() => {
-    if (window.location.hash === "#admin" || window.location.search.includes("admin")) {
-      return "admin";
-    }
-    return "home";
-  });
+  const initialRoute = parseHashRoute();
+  const [activePage, setActivePage] = useState(initialRoute.page);
+  const [selectedProjectId, setSelectedProjectId] = useState(initialRoute.projectId);
 
   useEffect(() => {
     document.documentElement.setAttribute("data-theme", theme);
@@ -36,13 +46,26 @@ export default function App() {
 
   useEffect(() => {
     const handleHashChange = () => {
-      if (window.location.hash === "#admin") {
+      const hash = window.location.hash || "";
+      if (hash === "#admin") {
         setActivePage("admin");
+        setSelectedProjectId(null);
+        return;
+      }
+      const projectMatch = hash.match(/^#project\/(\d+)$/);
+      if (projectMatch) {
+        setSelectedProjectId(Number(projectMatch[1]));
+        setActivePage("project-detail");
+        return;
+      }
+      if (!hash && activePage === "project-detail") {
+        setActivePage("projects");
+        setSelectedProjectId(null);
       }
     };
     window.addEventListener("hashchange", handleHashChange);
     return () => window.removeEventListener("hashchange", handleHashChange);
-  }, []);
+  }, [activePage]);
 
   function toggleTheme() {
     setTheme((prev) => (prev === "dark" ? "light" : "dark"));
@@ -50,7 +73,15 @@ export default function App() {
 
   function navigate(pageId) {
     setActivePage(pageId);
+    setSelectedProjectId(null);
     window.location.hash = pageId === "admin" ? "admin" : "";
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  function openProjectDetail(projectId) {
+    setSelectedProjectId(projectId);
+    setActivePage("project-detail");
+    window.location.hash = `project/${projectId}`;
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
@@ -64,7 +95,17 @@ export default function App() {
         theme={theme} 
         onToggleTheme={toggleTheme} 
       />
-      <PageComponent onNavigate={navigate} />
+      {activePage === "project-detail" ? (
+        <ProjectDetail
+          projectId={selectedProjectId}
+          onBack={() => navigate("projects")}
+        />
+      ) : (
+        <PageComponent
+          onNavigate={navigate}
+          onSelectProject={openProjectDetail}
+        />
+      )}
     </>
   );
 }

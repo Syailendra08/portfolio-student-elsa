@@ -55,7 +55,12 @@ export default function Navbar({ activePage, onNavigate, theme, onToggleTheme })
           <li key={item.id}>
             <a
               href="#"
-              className={activePage === item.id ? "active" : ""}
+              className={
+                activePage === item.id ||
+                (item.id === "projects" && activePage === "project-detail")
+                  ? "active"
+                  : ""
+              }
               onClick={(e) => {
                 e.preventDefault();
                 onNavigate(item.id);
