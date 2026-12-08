@@ -326,6 +326,35 @@
   border-color: var(--rose-400);
 }
 
+.admin-cuisine-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.admin-cuisine-preview {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--white);
+  border: 1px solid var(--rose-200);
+  font-size: 0.78rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  color: var(--bark);
+  flex-shrink: 0;
+}
+
+.admin-cuisine-flag {
+  width: 24px;
+  height: 17px;
+  object-fit: cover;
+  border-radius: 2px;
+  border: 1px solid var(--rose-200);
+}
+
 .admin-dropzone {
   border: 2px dashed var(--rose-200);
   border-radius: 12px;

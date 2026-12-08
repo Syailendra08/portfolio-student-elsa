@@ -1,19 +1,7 @@
 import { useEffect, useState } from "react";
-import {
-  ArrowLeft,
-  Calendar,
-  Check,
-  Clock,
-  Flame,
-  Gauge,
-  Globe,
-  SlidersHorizontal,
-  Thermometer,
-  Timer,
-  Users,
-  Utensils,
-} from "lucide-react";
+import { ArrowLeft } from "lucide-react";
 import { getProjectById, getProjectStation } from "../lib/supabase";
+import { getCuisineMeta } from "../lib/cuisine";
 import { DishCategoryIcon } from "../components/Icons";
 import Footer from "../components/Footer";
 import "./ProjectDetail.css";
@@ -22,51 +10,32 @@ function isPresent(value) {
   return value !== null && value !== undefined && String(value).trim() !== "";
 }
 
-function getHeroStats(item, station) {
-  const stats = [];
+function getMetadataItems(item, station) {
+  const items = [];
 
   if (isPresent(item.minutes)) {
-    stats.push({
-      key: "minutes",
-      label: "Total",
-      value: `${item.minutes}m`,
-      icon: Clock,
-    });
+    items.push({ label: "Total Time", value: `${item.minutes} min` });
   }
   if (isPresent(item.prep_time)) {
-    stats.push({
-      key: "prep_time",
-      label: "Prep",
-      value: `${item.prep_time}m`,
-      icon: Timer,
-    });
+    items.push({ label: "Prep Time", value: `${item.prep_time} min` });
   }
   if (isPresent(item.cook_time)) {
-    stats.push({
-      key: "cook_time",
-      label: station === "Pastry" ? "Bake" : "Cook",
-      value: `${item.cook_time}m`,
-      icon: Flame,
+    items.push({
+      label: station === "Pastry" ? "Bake Time" : "Cook Time",
+      value: `${item.cook_time} min`,
     });
   }
   if (isPresent(item.difficulty)) {
-    stats.push({
-      key: "difficulty",
-      label: "Level",
-      value: item.difficulty,
-      icon: Gauge,
-    });
+    items.push({ label: "Difficulty", value: item.difficulty });
   }
   if (isPresent(item.servings)) {
-    stats.push({
-      key: "servings",
+    items.push({
       label: "Servings",
-      value: `${item.servings}`,
-      icon: Users,
+      value: `${item.servings} ${Number(item.servings) === 1 ? "portion" : "portions"}`,
     });
   }
 
-  return stats;
+  return items;
 }
 
 function getCategoryAttributes(item, station) {
@@ -74,43 +43,46 @@ function getCategoryAttributes(item, station) {
 
   if (station === "Pastry") {
     if (isPresent(item.baking_temperature)) {
-      attrs.push({ label: "Baking Temp", value: `${item.baking_temperature}°C`, icon: Thermometer });
+      attrs.push({ label: "Baking Temperature", value: `${item.baking_temperature}°C` });
     }
     if (isPresent(item.pastry_type)) {
-      attrs.push({ label: "Pastry Type", value: item.pastry_type, icon: SlidersHorizontal });
+      attrs.push({ label: "Pastry Type", value: item.pastry_type });
     }
     if (isPresent(item.texture)) {
-      attrs.push({ label: "Texture", value: item.texture, icon: SlidersHorizontal });
+      attrs.push({ label: "Texture", value: item.texture });
+    }
+    if (isPresent(item.cuisine)) {
+      attrs.push({ label: "Cuisine", value: item.cuisine });
     }
   } else if (station === "Hot Kitchen") {
     if (isPresent(item.cooking_method)) {
-      attrs.push({ label: "Method", value: item.cooking_method, icon: Flame });
+      attrs.push({ label: "Cooking Method", value: item.cooking_method });
     }
     if (isPresent(item.spice_level)) {
-      attrs.push({ label: "Spice", value: item.spice_level, icon: SlidersHorizontal });
+      attrs.push({ label: "Spice Level", value: item.spice_level });
     }
     if (isPresent(item.cuisine)) {
-      attrs.push({ label: "Cuisine", value: item.cuisine, icon: Globe });
+      attrs.push({ label: "Cuisine", value: item.cuisine });
     }
   } else if (station === "Cold Kitchen") {
     if (isPresent(item.preparation_method)) {
-      attrs.push({ label: "Prep Method", value: item.preparation_method, icon: SlidersHorizontal });
+      attrs.push({ label: "Preparation Method", value: item.preparation_method });
     }
     if (isPresent(item.serving_temperature)) {
-      attrs.push({ label: "Serving Temp", value: item.serving_temperature, icon: Thermometer });
+      attrs.push({ label: "Serving Temperature", value: item.serving_temperature });
     }
     if (isPresent(item.cuisine)) {
-      attrs.push({ label: "Cuisine", value: item.cuisine, icon: Globe });
+      attrs.push({ label: "Cuisine", value: item.cuisine });
     }
   } else if (station === "Drinks") {
     if (isPresent(item.drink_type)) {
-      attrs.push({ label: "Drink Type", value: item.drink_type, icon: SlidersHorizontal });
+      attrs.push({ label: "Drink Type", value: item.drink_type });
     }
     if (isPresent(item.serving_temperature)) {
-      attrs.push({ label: "Serving Temp", value: item.serving_temperature, icon: Thermometer });
+      attrs.push({ label: "Serving Temperature", value: item.serving_temperature });
     }
     if (isPresent(item.cuisine)) {
-      attrs.push({ label: "Cuisine", value: item.cuisine, icon: Globe });
+      attrs.push({ label: "Cuisine", value: item.cuisine });
     }
   }
 
@@ -122,7 +94,6 @@ export default function ProjectDetail({ projectId, onBack }) {
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState("");
   const [activeImage, setActiveImage] = useState("");
-  const [activeTab, setActiveTab] = useState("ingredients");
 
   useEffect(() => {
     let active = true;
@@ -147,16 +118,6 @@ export default function ProjectDetail({ projectId, onBack }) {
             ? data.gallery_images.filter(Boolean)
             : [];
           setActiveImage(data.image || gallery[0] || "");
-
-          const hasIng = Array.isArray(data.ingredients) && data.ingredients.length > 0;
-          const hasEq = Array.isArray(data.equipment) && data.equipment.length > 0;
-          const hasTips = Array.isArray(data.tips)
-            ? data.tips.length > 0
-            : isPresent(data.tips);
-
-          if (hasIng) setActiveTab("ingredients");
-          else if (hasEq) setActiveTab("equipment");
-          else if (hasTips) setActiveTab("tips");
         }
       } catch (err) {
         if (active) {
@@ -176,9 +137,9 @@ export default function ProjectDetail({ projectId, onBack }) {
 
   if (loading) {
     return (
-      <div className="page-wrapper">
-        <div className="container detail-state-wrap">
-          <p className="detail-state-text">Memuat detail hidangan...</p>
+      <div className="page-wrapper editorial-detail-wrapper">
+        <div className="container editorial-state">
+          <p className="editorial-state-text">Loading recipe...</p>
         </div>
         <Footer />
       </div>
@@ -187,13 +148,13 @@ export default function ProjectDetail({ projectId, onBack }) {
 
   if (errorMsg || !project) {
     return (
-      <div className="page-wrapper">
-        <div className="container detail-state-wrap">
-          <p className="detail-state-text detail-state-text--error">
-            {errorMsg || "Hidangan tidak ditemukan."}
+      <div className="page-wrapper editorial-detail-wrapper">
+        <div className="container editorial-state">
+          <p className="editorial-state-text editorial-state-text--error">
+            {errorMsg || "Recipe not found."}
           </p>
-          <button type="button" className="btn-outline" onClick={onBack}>
-            <ArrowLeft size={16} strokeWidth={1.75} aria-hidden="true" />
+          <button type="button" className="editorial-back-btn" onClick={onBack}>
+            <ArrowLeft size={15} strokeWidth={1.6} aria-hidden="true" />
             <span>Back to My Cooking</span>
           </button>
         </div>
@@ -211,8 +172,10 @@ export default function ProjectDetail({ projectId, onBack }) {
   const allImages = Array.from(
     new Set([project.image, ...rawGallery].filter(Boolean))
   );
-  const heroStats = getHeroStats(project, station);
+
+  const metaItems = getMetadataItems(project, station);
   const categoryAttrs = getCategoryAttributes(project, station);
+  const cuisineMeta = getCuisineMeta(project.cuisine);
   const ingredients = Array.isArray(project.ingredients)
     ? project.ingredients.filter((ing) =>
         typeof ing === "string" ? Boolean(ing.trim()) : Boolean(ing?.name?.trim())
@@ -227,203 +190,210 @@ export default function ProjectDetail({ projectId, onBack }) {
       ? [project.tips]
       : [];
 
-  const availableTabs = [
-    ingredients.length > 0 && { id: "ingredients", label: "Ingredients", count: ingredients.length },
-    equipment.length > 0 && { id: "equipment", label: "Equipment", count: equipment.length },
-    tips.length > 0 && { id: "tips", label: "Tips", count: tips.length },
-  ].filter(Boolean);
-
-  const resolvedTab = availableTabs.some((t) => t.id === activeTab)
-    ? activeTab
-    : availableTabs[0]?.id || "";
-
-  const hasRightPanel =
-    heroStats.length > 0 || categoryAttrs.length > 0 || availableTabs.length > 0;
+  const hasSidebar = ingredients.length > 0 || equipment.length > 0;
 
   return (
-    <div className="page-wrapper">
-      <div className="container hud-detail-page">
-        {/* 3-COLUMN HUD: LEFT INFO | CENTER HORIZONTAL IMAGE | RIGHT HUD INSPECTOR */}
-        <div className={`hud-grid ${!hasRightPanel ? "hud-grid--no-right" : ""}`}>
-          {/* LEFT SIDEBAR: BREADCRUMB, CATEGORY, TITLE, DESC, TAGS, DATE */}
-          <aside className="hud-left-sidebar">
-            <button type="button" className="hud-back-btn" onClick={onBack}>
-              <ArrowLeft size={15} strokeWidth={1.75} aria-hidden="true" />
-              <span>Back to My Cooking</span>
-            </button>
+    <div className="page-wrapper editorial-detail-wrapper">
+      <article className="container editorial-container">
+        {/* TOP BREADCRUMB */}
+        <nav className="editorial-breadcrumb" aria-label="Breadcrumb">
+          <button type="button" className="editorial-back-btn" onClick={onBack}>
+            <ArrowLeft size={15} strokeWidth={1.6} aria-hidden="true" />
+            <span>Back to My Cooking</span>
+          </button>
+        </nav>
 
-            <div className="section-label hud-category-label">
-              {station}
-              {hasSubcategory ? ` · ${project.category}` : ""}
+        {/* EDITORIAL HEADER + ORIGIN STAMP */}
+        <header className="editorial-header-row">
+          <div className="editorial-header">
+            <div className="editorial-kicker-row">
+              <span className="editorial-kicker">
+                {station}
+                {hasSubcategory ? ` — ${project.category}` : ""}
+              </span>
+              {isPresent(project.date) && (
+                <span className="editorial-date">{project.date}</span>
+              )}
             </div>
 
-            <h1 className="hud-title">{project.title}</h1>
+            <h1 className="editorial-title">{project.title}</h1>
 
             {isPresent(project.description) && (
-              <p className="hud-description">{project.description}</p>
+              <p className="editorial-lead">{project.description}</p>
             )}
 
             {tagsList.length > 0 && (
-              <div className="hud-tags">
+              <div className="editorial-tags" aria-label="Recipe tags">
                 {tagsList.map((tag, idx) => (
-                  <span key={idx} className="hud-tag">
+                  <span key={idx} className="editorial-tag">
                     {tag}
                   </span>
                 ))}
               </div>
             )}
+          </div>
 
-            {(isPresent(project.date) || (station === "Pastry" && isPresent(project.cuisine))) && (
-              <div className="hud-meta-strip">
-                {isPresent(project.date) && (
-                  <span className="hud-meta-item">
-                    <Calendar size={13} strokeWidth={1.75} aria-hidden="true" />
-                    <span>{project.date}</span>
-                  </span>
-                )}
-                {station === "Pastry" && isPresent(project.cuisine) && (
-                  <span className="hud-meta-item">
-                    <Globe size={13} strokeWidth={1.75} aria-hidden="true" />
-                    <span>{project.cuisine}</span>
-                  </span>
-                )}
-              </div>
-            )}
-          </aside>
-
-          {/* CENTER STAGE: BIG HORIZONTAL FOOD IMAGE + SUBTLE GALLERY */}
-          <div className="hud-center-stage">
-            <div className="hud-photo-wrap">
-              {activeImage ? (
-                <img src={activeImage} alt={project.title} />
-              ) : (
-                <div className="hud-photo-placeholder">
-                  <DishCategoryIcon category={station} size={68} strokeWidth={1.25} />
-                </div>
+          {cuisineMeta && (
+            <div className="editorial-origin-stamp" title={cuisineMeta.label}>
+              {cuisineMeta.flagUrl && (
+                <img
+                  src={cuisineMeta.flagUrl}
+                  alt={cuisineMeta.country}
+                  className="editorial-origin-flag"
+                />
+              )}
+              <span className="editorial-origin-code">
+                {cuisineMeta.code || cuisineMeta.label}
+              </span>
+              {cuisineMeta.code && (
+                <span className="editorial-origin-sub">{cuisineMeta.country}</span>
               )}
             </div>
+          )}
+        </header>
 
-            {allImages.length > 1 && (
-              <div className="hud-gallery-bar" role="list" aria-label="Galeri foto hidangan">
-                {allImages.map((imgUrl, idx) => (
-                  <button
-                    key={`${imgUrl}-${idx}`}
-                    type="button"
-                    className={`hud-gallery-thumb ${activeImage === imgUrl ? "active" : ""}`}
-                    onClick={() => setActiveImage(imgUrl)}
-                    aria-label={`Tampilkan foto ${idx + 1}`}
-                    aria-pressed={activeImage === imgUrl}
-                  >
-                    <img src={imgUrl} alt={`${project.title} ${idx + 1}`} loading="lazy" />
-                  </button>
+        {/* CLEAN METADATA SECTION */}
+        {(metaItems.length > 0 || categoryAttrs.length > 0) && (
+          <section className="editorial-meta-band" aria-label="Recipe details">
+            {metaItems.length > 0 && (
+              <dl className="editorial-meta-grid">
+                {metaItems.map((item) => (
+                  <div key={item.label} className="editorial-meta-cell">
+                    <dt className="editorial-meta-label">{item.label}</dt>
+                    <dd className="editorial-meta-value">{item.value}</dd>
+                  </div>
                 ))}
+              </dl>
+            )}
+
+            {categoryAttrs.length > 0 && (
+              <dl className="editorial-spec-grid">
+                {categoryAttrs.map((attr) => (
+                  <div key={attr.label} className="editorial-spec-cell">
+                    <dt className="editorial-meta-label">{attr.label}</dt>
+                    <dd className="editorial-spec-value">{attr.value}</dd>
+                  </div>
+                ))}
+              </dl>
+            )}
+          </section>
+        )}
+
+        {/* TWO-COLUMN EDITORIAL BODY: MAIN PHOTO + INSTRUCTIONS | STICKY INGREDIENTS & EQUIPMENT */}
+        <div
+          className={`editorial-body-grid ${
+            !hasSidebar ? "editorial-body-grid--single" : ""
+          }`}
+        >
+          {/* PRIMARY EDITORIAL COLUMN */}
+          <div className="editorial-main">
+            {/* PRIMARY RECIPE PHOTOGRAPHY */}
+            <figure className="editorial-figure">
+              <div className="editorial-photo-frame">
+                {activeImage ? (
+                  <img src={activeImage} alt={project.title} />
+                ) : (
+                  <div className="editorial-photo-placeholder">
+                    <DishCategoryIcon category={station} size={64} strokeWidth={1.2} />
+                  </div>
+                )}
               </div>
+
+              {allImages.length > 1 && (
+                <div className="editorial-gallery" role="list" aria-label="Recipe gallery">
+                  {allImages.map((imgUrl, idx) => (
+                    <button
+                      key={`${imgUrl}-${idx}`}
+                      type="button"
+                      className={`editorial-gallery-thumb ${
+                        activeImage === imgUrl ? "active" : ""
+                      }`}
+                      onClick={() => setActiveImage(imgUrl)}
+                      aria-label={`View photo ${idx + 1}`}
+                      aria-pressed={activeImage === imgUrl}
+                    >
+                      <img src={imgUrl} alt={`${project.title} ${idx + 1}`} loading="lazy" />
+                    </button>
+                  ))}
+                </div>
+              )}
+            </figure>
+
+            {/* COOKING NOTES & INSTRUCTIONS */}
+            {tips.length > 0 && (
+              <section className="editorial-notes-section" aria-labelledby="notes-heading">
+                <h2 id="notes-heading" className="editorial-section-heading">
+                  Method &amp; Kitchen Notes
+                </h2>
+                <ol className="editorial-notes-list">
+                  {tips.map((tip, idx) => (
+                    <li key={idx} className="editorial-note-item">
+                      <span className="editorial-note-num">
+                        {String(idx + 1).padStart(2, "0")}
+                      </span>
+                      <p className="editorial-note-text">{tip}</p>
+                    </li>
+                  ))}
+                </ol>
+              </section>
             )}
           </div>
 
-          {/* RIGHT SIDEBAR: COMPACT HUD STATS + ATTRIBUTES + SWITCHABLE TABS */}
-          {hasRightPanel && (
-            <aside className="hud-inspector" aria-label="Informasi dan statistik hidangan">
-              {heroStats.length > 0 && (
-                <div className="hud-stats-bar">
-                  {heroStats.map((stat) => {
-                    const Icon = stat.icon;
-                    return (
-                      <div key={stat.key} className="hud-stat-cell">
-                        <span className="hud-stat-label">
-                          <Icon size={12} strokeWidth={1.75} aria-hidden="true" />
-                          <span>{stat.label}</span>
-                        </span>
-                        <span className="hud-stat-val">{stat.value}</span>
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
+          {/* STICKY INGREDIENTS & EQUIPMENT SIDE PANEL */}
+          {hasSidebar && (
+            <aside className="editorial-sidebar" aria-label="Ingredients and equipment">
+              <div className="editorial-sticky-panel">
+                {ingredients.length > 0 && (
+                  <section className="editorial-panel-block" aria-labelledby="ingredients-heading">
+                    <div className="editorial-panel-header">
+                      <h2 id="ingredients-heading" className="editorial-panel-title">
+                        Ingredients
+                      </h2>
+                      <span className="editorial-panel-count">{ingredients.length} items</span>
+                    </div>
 
-              {categoryAttrs.length > 0 && (
-                <div className="hud-attrs-strip">
-                  {categoryAttrs.map((attr) => {
-                    const Icon = attr.icon;
-                    return (
-                      <div key={attr.label} className="hud-attr-cell">
-                        <span className="hud-attr-label">
-                          <Icon size={12} strokeWidth={1.75} aria-hidden="true" />
-                          <span>{attr.label}</span>
-                        </span>
-                        <span className="hud-attr-val">{attr.value}</span>
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
+                    <ul className="editorial-ingredients-list">
+                      {ingredients.map((ing, idx) => {
+                        const name = typeof ing === "string" ? ing : ing.name;
+                        const qty = typeof ing === "string" ? "" : ing.quantity;
+                        const unit = typeof ing === "string" ? "" : ing.unit;
+                        const measure = [qty, unit].filter((v) => isPresent(v)).join(" ");
 
-              {availableTabs.length > 0 && (
-                <div className="hud-tabs-box">
-                  <div className="hud-tab-list" role="tablist" aria-label="Detail resep">
-                    {availableTabs.map((tab) => (
-                      <button
-                        key={tab.id}
-                        type="button"
-                        role="tab"
-                        aria-selected={resolvedTab === tab.id}
-                        className={`hud-tab-btn ${resolvedTab === tab.id ? "active" : ""}`}
-                        onClick={() => setActiveTab(tab.id)}
-                      >
-                        <span>{tab.label}</span>
-                        <span className="hud-tab-count">{tab.count}</span>
-                      </button>
-                    ))}
-                  </div>
-
-                  <div className="hud-tab-panel" role="tabpanel">
-                    {resolvedTab === "ingredients" && (
-                      <ul className="hud-ingredients-list">
-                        {ingredients.map((ing, idx) => {
-                          const name = typeof ing === "string" ? ing : ing.name;
-                          const qty = typeof ing === "string" ? "" : ing.quantity;
-                          const unit = typeof ing === "string" ? "" : ing.unit;
-                          const measure = [qty, unit].filter((v) => isPresent(v)).join(" ");
-                          return (
-                            <li key={idx} className="hud-ingredient-row">
-                              <span className="hud-ingredient-name">{name}</span>
-                              {measure && (
-                                <span className="hud-ingredient-measure">{measure}</span>
-                              )}
-                            </li>
-                          );
-                        })}
-                      </ul>
-                    )}
-
-                    {resolvedTab === "equipment" && (
-                      <ul className="hud-equipment-list">
-                        {equipment.map((eq, idx) => (
-                          <li key={idx} className="hud-equipment-row">
-                            <Utensils size={14} strokeWidth={1.75} className="hud-row-icon" aria-hidden="true" />
-                            <span>{eq}</span>
+                        return (
+                          <li key={idx} className="editorial-ingredient-row">
+                            <span className="editorial-ingredient-name">{name}</span>
+                            {measure && (
+                              <span className="editorial-ingredient-measure">{measure}</span>
+                            )}
                           </li>
-                        ))}
-                      </ul>
-                    )}
+                        );
+                      })}
+                    </ul>
+                  </section>
+                )}
 
-                    {resolvedTab === "tips" && (
-                      <ul className="hud-tips-list">
-                        {tips.map((tip, idx) => (
-                          <li key={idx} className="hud-tip-row">
-                            <Check size={14} strokeWidth={1.75} className="hud-row-icon" aria-hidden="true" />
-                            <span>{tip}</span>
-                          </li>
-                        ))}
-                      </ul>
-                    )}
-                  </div>
-                </div>
-              )}
+                {equipment.length > 0 && (
+                  <section className="editorial-panel-block" aria-labelledby="equipment-heading">
+                    <div className="editorial-panel-header">
+                      <h2 id="equipment-heading" className="editorial-panel-title">
+                        Equipment
+                      </h2>
+                    </div>
+
+                    <ul className="editorial-equipment-list">
+                      {equipment.map((eq, idx) => (
+                        <li key={idx} className="editorial-equipment-row">
+                          {eq}
+                        </li>
+                      ))}
+                    </ul>
+                  </section>
+                )}
+              </div>
             </aside>
           )}
         </div>
-      </div>
+      </article>
 
       <Footer />
     </div>

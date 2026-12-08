@@ -34,6 +34,7 @@ import {
   X,
 } from 'lucide-react';
 import { CertIcon, DishCategoryIcon } from '../components/Icons';
+import { CUISINE_PRESETS, getCuisineMeta } from '../lib/cuisine';
 import './Admin.css';
 
 const CATEGORY_OPTIONS = [
@@ -233,6 +234,7 @@ export default function Admin() {
   const [formSuccess, setFormSuccess] = useState('');
   const [schemaNotice, setSchemaNotice] = useState('');
   const [submittingForm, setSubmittingForm] = useState(false);
+  const [isCustomCuisine, setIsCustomCuisine] = useState(false);
 
   // Certificates state
   const [certs, setCerts] = useState([]);
@@ -266,7 +268,7 @@ export default function Admin() {
     setLoadingData(true);
     setListError('');
     try {
-      const list = await getProjects();
+      const list = await getProjects({ fallback: false });
       setProjects(list);
     } catch (err) {
       setListError(err.message || 'Gagal memuat daftar masakan.');
@@ -317,6 +319,7 @@ export default function Admin() {
 
   function selectCategoryForCreate(station) {
     setFormState(createInitialFormState(station));
+    setIsCustomCuisine(false);
     setFormError('');
     setDishMode('form');
   }
@@ -327,6 +330,8 @@ export default function Admin() {
     setSchemaNotice('');
     setEditingId(item.id);
     setFormState(formStateFromProject(item));
+    const matchesPreset = CUISINE_PRESETS.some((p) => p.value === item.cuisine);
+    setIsCustomCuisine(Boolean(item.cuisine && !matchesPreset));
     setMainImageFile(null);
     setMainImagePreview(item.image || '');
     setNewGalleryFiles([]);
@@ -336,6 +341,7 @@ export default function Admin() {
   function cancelDishForm() {
     setDishMode('list');
     setEditingId(null);
+    setIsCustomCuisine(false);
     setFormError('');
     setMainImageFile(null);
     setMainImagePreview('');
@@ -969,14 +975,59 @@ export default function Admin() {
                           </div>
 
                           <div>
-                            <label className="admin-label">Cuisine</label>
-                            <input
-                              type="text"
-                              className="admin-input"
-                              value={formState.cuisine}
-                              onChange={(e) => updateField('cuisine', e.target.value)}
-                              placeholder="Contoh: French, Indonesian, Japanese"
-                            />
+                            <label className="admin-label">Cuisine / Origin</label>
+                            <div className="admin-cuisine-row">
+                              <select
+                                className="admin-input"
+                                value={isCustomCuisine ? '__custom__' : formState.cuisine}
+                                onChange={(e) => {
+                                  const val = e.target.value;
+                                  if (val === '__custom__') {
+                                    setIsCustomCuisine(true);
+                                    if (CUISINE_PRESETS.some((p) => p.value === formState.cuisine)) {
+                                      updateField('cuisine', '');
+                                    }
+                                  } else {
+                                    setIsCustomCuisine(false);
+                                    updateField('cuisine', val);
+                                  }
+                                }}
+                              >
+                                <option value="">Pilih Cuisine / Origin</option>
+                                {CUISINE_PRESETS.map((preset) => (
+                                  <option key={preset.value} value={preset.value}>
+                                    {preset.value} ({preset.code})
+                                  </option>
+                                ))}
+                                <option value="__custom__">Other (Custom)...</option>
+                              </select>
+
+                              {(() => {
+                                const previewMeta = getCuisineMeta(formState.cuisine);
+                                if (!previewMeta || !previewMeta.flagUrl) return null;
+                                return (
+                                  <div className="admin-cuisine-preview" title={previewMeta.label}>
+                                    <img
+                                      src={previewMeta.flagUrl}
+                                      alt={previewMeta.label}
+                                      className="admin-cuisine-flag"
+                                    />
+                                    <span>{previewMeta.code}</span>
+                                  </div>
+                                );
+                              })()}
+                            </div>
+
+                            {isCustomCuisine && (
+                              <input
+                                type="text"
+                                className="admin-input"
+                                style={{ marginTop: '8px' }}
+                                value={formState.cuisine}
+                                onChange={(e) => updateField('cuisine', e.target.value)}
+                                placeholder="Contoh: West Javanese, Fusion, Mediterranean"
+                              />
+                            )}
                           </div>
 
                           <div>
