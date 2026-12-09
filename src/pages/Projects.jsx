@@ -1,17 +1,90 @@
 import { useState, useEffect } from "react";
-import { Calendar, Clock } from "lucide-react";
 import { getProjects, getProjectStation, COOKING_CATEGORIES } from "../lib/supabase";
+import { getCuisineMeta } from "../lib/cuisine";
 import { DishCategoryIcon } from "../components/Icons";
 import Footer from "../components/Footer";
 import "./Projects.css";
 
 const categories = ["All", ...COOKING_CATEGORIES];
 
+const SHORT_MONTHS = [
+  "Jan", "Feb", "Mar", "Apr", "May", "Jun",
+  "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
+];
+
+const MONTH_NAME_MAP = {
+  january: "Jan", jan: "Jan", januari: "Jan",
+  february: "Feb", feb: "Feb", februari: "Feb",
+  march: "Mar", mar: "Mar", maret: "Mar",
+  april: "Apr", apr: "Apr",
+  may: "May", mei: "May",
+  june: "Jun", jun: "Jun", juni: "Jun",
+  july: "Jul", jul: "Jul", juli: "Jul",
+  august: "Aug", aug: "Aug", agustus: "Aug",
+  september: "Sep", sep: "Sep", sept: "Sep",
+  october: "Oct", oct: "Oct", oktober: "Oct",
+  november: "Nov", nov: "Nov",
+  december: "Dec", dec: "Dec", desember: "Dec",
+};
+
+function formatEditorialDate(rawDate) {
+  if (!rawDate) return "";
+  const trimmed = String(rawDate).trim();
+
+  // ISO format YYYY-MM-DD or YYYY-MM
+  const isoMatch = trimmed.match(/^(\d{4})-(\d{1,2})(?:-\d{1,2})?$/);
+  if (isoMatch) {
+    const year = isoMatch[1];
+    const monthIndex = Number(isoMatch[2]) - 1;
+    if (monthIndex >= 0 && monthIndex < 12) {
+      return `${SHORT_MONTHS[monthIndex]} ${year}`;
+    }
+  }
+
+  // Month name + year e.g. "March 2025"
+  const textMatch = trimmed.match(/^([A-Za-z]+)\s+(\d{4})$/);
+  if (textMatch) {
+    const abbr = MONTH_NAME_MAP[textMatch[1].toLowerCase()];
+    if (abbr) return `${abbr} ${textMatch[2]}`;
+  }
+
+  return trimmed;
+}
+
+function getArchiveGridClass() {
+  return "archive-grid archive-grid--4";
+}
+
+function buildPreviewLine(item) {
+  if (item.description && String(item.description).trim()) {
+    return String(item.description).trim();
+  }
+  if (Array.isArray(item.ingredients) && item.ingredients.length > 0) {
+    const names = item.ingredients
+      .slice(0, 4)
+      .map((ing) => (typeof ing === "string" ? ing : ing?.name))
+      .filter(Boolean);
+    if (names.length > 0) return names.join(" · ");
+  }
+  return "";
+}
+
 function ProjectCard({ item, onSelect }) {
-  const tagsList = Array.isArray(item.tags) ? item.tags : [];
   const station = getProjectStation(item);
   const categoryLabel = item.category || station;
-  const hasDuration = item.minutes !== null && item.minutes !== undefined && item.minutes !== "";
+  const cuisineMeta = getCuisineMeta(item.cuisine);
+  const hasDuration =
+    item.minutes !== null && item.minutes !== undefined && item.minutes !== "";
+  const editorialDate = formatEditorialDate(item.date);
+  const previewLine = buildPreviewLine(item);
+
+  const metaParts = [];
+  if (categoryLabel) metaParts.push(categoryLabel.toUpperCase());
+  if (categoryLabel.toLowerCase() !== station.toLowerCase()) {
+    metaParts.push(station.toUpperCase());
+  }
+  if (hasDuration) metaParts.push(`${item.minutes} MIN`);
+  if (editorialDate) metaParts.push(editorialDate.toUpperCase());
 
   const handleKeyDown = (e) => {
     if (e.key === "Enter" || e.key === " ") {
@@ -22,51 +95,42 @@ function ProjectCard({ item, onSelect }) {
 
   return (
     <article
-      className="project-card project-card--catalog"
+      className="archive-card"
       onClick={() => onSelect(item.id)}
       onKeyDown={handleKeyDown}
       role="button"
       tabIndex={0}
       aria-label={`Lihat detail ${item.title}`}
     >
-      <div className="project-img">
-        {item.image
-          ? <img src={item.image} alt={item.title} loading="lazy" />
-          : (
-            <span style={{ position: "relative", zIndex: 1, display: "inline-flex" }}>
-              <DishCategoryIcon category={station} size={48} strokeWidth={1.35} />
-            </span>
-          )}
-        <span className="project-cat-badge">{categoryLabel}</span>
+      <div className="archive-photo">
+        {item.image ? (
+          <img src={item.image} alt={item.title} loading="lazy" />
+        ) : (
+          <div className="archive-photo-placeholder">
+            <DishCategoryIcon category={station} size={46} strokeWidth={1.25} />
+          </div>
+        )}
       </div>
 
-      <div className="project-body project-body--compact">
-        <h2 className="project-title">{item.title}</h2>
-
-        {tagsList.length > 0 && (
-          <div className="project-tags">
-            {tagsList.map((t, idx) => (
-              <span className="tag" key={idx}>{t}</span>
-            ))}
-          </div>
+      <div className="archive-card-body">
+        {metaParts.length > 0 && (
+          <div className="archive-meta-line">{metaParts.join(" · ")}</div>
         )}
 
-        {(hasDuration || item.date) && (
-          <div className="project-meta-row">
-            {hasDuration && (
-              <span className="project-meta-item">
-                <Clock size={13} strokeWidth={1.75} aria-hidden="true" />
-                <span>{item.minutes} min</span>
-              </span>
-            )}
-            {item.date && (
-              <span className="project-meta-item">
-                <Calendar size={13} strokeWidth={1.75} aria-hidden="true" />
-                <span>{item.date}</span>
-              </span>
-            )}
-          </div>
-        )}
+        <div className="archive-title-row">
+          <h2 className="archive-card-title">{item.title}</h2>
+          {cuisineMeta?.flagUrl && (
+            <img
+              src={cuisineMeta.flagUrl}
+              alt={cuisineMeta.country}
+              title={cuisineMeta.label}
+              className="archive-title-flag"
+              loading="lazy"
+            />
+          )}
+        </div>
+
+        {previewLine && <p className="archive-tasting-note">{previewLine}</p>}
       </div>
     </article>
   );
@@ -104,9 +168,18 @@ export default function Projects({ onNavigate, onSelectProject }) {
     };
   }, []);
 
-  const filtered = activeFilter === "All"
-    ? projectsList
-    : projectsList.filter((p) => getProjectStation(p) === activeFilter);
+  const categoryCounts = categories.reduce((acc, cat) => {
+    acc[cat] =
+      cat === "All"
+        ? projectsList.length
+        : projectsList.filter((p) => getProjectStation(p) === cat).length;
+    return acc;
+  }, {});
+
+  const filtered =
+    activeFilter === "All"
+      ? projectsList
+      : projectsList.filter((p) => getProjectStation(p) === activeFilter);
 
   const handleOpenDetail = (id) => {
     if (onSelectProject) {
@@ -114,41 +187,48 @@ export default function Projects({ onNavigate, onSelectProject }) {
     }
   };
 
+  const gridClass = getArchiveGridClass();
+
   return (
-    <div className="page-wrapper">
-      <div className="container projects-section">
-        <div className="section-label">My Cooking</div>
-        <h1 className="section-title">
-          All of my<br /><em>creations</em>
-        </h1>
-        <p className="section-sub">Browse by station or select a dish to inspect its full culinary profile.</p>
+    <div className="page-wrapper archive-page-wrapper">
+      <div className="container archive-section">
+        {/* ASYMMETRIC EDITORIAL HEADER + UNDERLINE TABS */}
+        <header className="archive-header">
+          <div className="archive-heading-group">
+            <h1 className="archive-title">Kitchen Archive</h1>
+          </div>
 
-        {/* Filter bar */}
-        <div className="filter-bar">
-          {categories.map((cat) => (
-            <button
-              key={cat}
-              className={`filter-btn ${activeFilter === cat ? "active" : ""}`}
-              onClick={() => setActiveFilter(cat)}
-            >
-              {cat}
-            </button>
-          ))}
-        </div>
+          <nav className="archive-tabs" aria-label="Filter kategori masakan">
+            {categories.map((cat) => {
+              const count = String(categoryCounts[cat] || 0).padStart(2, "0");
+              return (
+                <button
+                  key={cat}
+                  type="button"
+                  className={`archive-tab ${activeFilter === cat ? "active" : ""}`}
+                  onClick={() => setActiveFilter(cat)}
+                >
+                  <span>{cat}</span>
+                  <span className="archive-tab-count">({count})</span>
+                </button>
+              );
+            })}
+          </nav>
+        </header>
 
-        {/* States */}
+        {/* STATES / EDITORIAL GRID */}
         {loading ? (
-          <div className="projects-state-box">Memuat katalog masakan...</div>
+          <div className="archive-state-box">Memuat katalog masakan...</div>
         ) : errorMsg ? (
-          <div className="projects-state-box projects-state-box--error">{errorMsg}</div>
+          <div className="archive-state-box archive-state-box--error">{errorMsg}</div>
         ) : filtered.length === 0 ? (
-          <div className="projects-state-box">
+          <div className="archive-state-box">
             {projectsList.length === 0
               ? "Belum ada hidangan yang dipublikasikan."
               : `Belum ada hidangan di kategori ${activeFilter}.`}
           </div>
         ) : (
-          <div className="projects-grid">
+          <div className={gridClass}>
             {filtered.map((item) => (
               <ProjectCard
                 key={item.id}
@@ -157,12 +237,6 @@ export default function Projects({ onNavigate, onSelectProject }) {
               />
             ))}
           </div>
-        )}
-
-        {!loading && !errorMsg && (
-          <p className="projects-count">
-            Showing {filtered.length} of {projectsList.length} dishes
-          </p>
         )}
       </div>
 
