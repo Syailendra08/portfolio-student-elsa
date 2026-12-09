@@ -182,6 +182,38 @@ async function runMutationWithMigrationFallback(mutateFn, payload) {
   throw new Error(`Gagal menyimpan data: ${error.message}`);
 }
 
+function isJwtError(error) {
+  return Boolean(error?.message && error.message.toLowerCase().includes('jwt'));
+}
+
+async function runPublicReadWithJwtRecovery(queryFn) {
+  const firstAttempt = await queryFn();
+  if (!firstAttempt.error) {
+    return firstAttempt.data;
+  }
+
+  if (isJwtError(firstAttempt.error) && supabase) {
+    // Clear potentially stale or future-dated local auth session and retry with anon key
+    try {
+      await supabase.auth.signOut({ scope: 'local' });
+    } catch {
+      // ignore signOut cleanup error
+    }
+    const retry = await queryFn();
+    if (!retry.error) {
+      return retry.data;
+    }
+    if (retry.error.message?.toLowerCase().includes('jwt issued at future')) {
+      throw new Error(
+        'JWT issued at future (periksa sinkronisasi jam sistem / Date & Time komputer atau restart Docker jika memakai Supabase lokal).'
+      );
+    }
+    throw new Error(retry.error.message);
+  }
+
+  throw new Error(firstAttempt.error.message);
+}
+
 /**
  * Fetch all projects from Supabase `public.cooking_projects`.
  */
@@ -190,16 +222,17 @@ export async function getProjects() {
     return [];
   }
 
-  const { data, error } = await supabase
-    .from('cooking_projects')
-    .select('*')
-    .order('id', { ascending: false });
-
-  if (error) {
-    throw new Error(`Gagal memuat data masakan: ${error.message}`);
+  try {
+    const data = await runPublicReadWithJwtRecovery(() =>
+      supabase
+        .from('cooking_projects')
+        .select('*')
+        .order('id', { ascending: false })
+    );
+    return data || [];
+  } catch (err) {
+    throw new Error(`Gagal memuat data masakan: ${err.message}`);
   }
-
-  return data || [];
 }
 
 /**
@@ -210,17 +243,18 @@ export async function getProjectById(id) {
     throw new Error('Supabase belum dikonfigurasi.');
   }
 
-  const { data, error } = await supabase
-    .from('cooking_projects')
-    .select('*')
-    .eq('id', id)
-    .maybeSingle();
-
-  if (error) {
-    throw new Error(`Gagal memuat detail masakan: ${error.message}`);
+  try {
+    const data = await runPublicReadWithJwtRecovery(() =>
+      supabase
+        .from('cooking_projects')
+        .select('*')
+        .eq('id', id)
+        .maybeSingle()
+    );
+    return data || null;
+  } catch (err) {
+    throw new Error(`Gagal memuat detail masakan: ${err.message}`);
   }
-
-  return data || null;
 }
 
 /**
